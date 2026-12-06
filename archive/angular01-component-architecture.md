@@ -92,13 +92,16 @@ Legacy AngularJS (v1.x) started as MVC with controllers and `$scope` objects.
 Because two-way binding made `$scope` act like a ViewModel, project lead Igor
 Minar called it **MVW** (**M**odel-**V**iew-**W**hatever) to end naming
 arguments. In that 2012 declaration, "Whatever" meant "whatever works for you"
-between the Model and the View. In practice, `WhateverLayer` is a hybrid middle
-layer combining an MVC-style controller (`BasketCtrl`), an MVVM-style
-presentation state bag (`$scope`), and a dirty-checking `Digest Loop`.
-`BasketCtrl` attaches data and handlers onto `$scope`, `ng-model` writes user
-edits upward from the **DOM** (**D**ocument **O**bject **M**odel) into
-`$scope`, and `Digest Loop` continuously compares `$scope` values against the
-DOM to sync changes back down, which led to tight coupling as screens grew.
+between the Model and the View, realized inside `WhateverLayer` by three
+coupled pieces.
+
+- `BasketCtrl` acts like an MVC controller, attaching data and handlers onto
+  `$scope`.
+- `$scope` acts like an MVVM presentation state bag where `ng-model` writes
+  user edits directly upward from the **DOM** (**D**ocument **O**bject
+  **M**odel).
+- `Digest Loop` continuously dirty-checks `$scope` against the DOM to sync
+  changes back down, which led to tight coupling as screens grew.
 
 ```mermaid
 flowchart TB
@@ -167,35 +170,38 @@ which uses ***nested UI blocks*** in a tree, while each individual component
 behaves like MVVM inside. Modern Angular splits an app vertically into
 self-contained component units backed by shared services.
 
-- Each TypeScript **Component Class**, which acts as a ***local state
-  handler***, stores UI state and click handlers for one visual block.
-- Each HTML **Template**, which forms a ***declarative UI view***, renders the
-  DOM automatically from class state.
+- Each **Component**, which forms a ***self-contained UI unit***, links its
+  behavior, template, CSS selector, and optional styles through the
+  `@Component` decorator.
+  - Its TypeScript **Component Class**, which acts as a ***local state
+    handler***, stores UI state and click handlers for one visual block.
+  - Its HTML **Template**, which forms a ***declarative UI view***, renders the
+    DOM automatically from class state.
 - Shared state, FSM rules, and Spring Boot HTTP calls are placed in singleton
   **Services**, which hold ***shared business logic***, registered via
   `@Injectable({ providedIn: 'root' })` (or Angular v22+ `@Service()`), never
   bare `@Injectable()` without a provider.
 
-Official Angular documentation defines an application as a tree of components
-and does not label Angular as MVVM or use the term ViewModel. Officially, every
-component combines four required parts (a `@Component` decorator with metadata,
-a CSS selector, an HTML template whose rendered DOM Angular calls the
-component's view, and a TypeScript class holding behaviors) plus optional CSS
-styles to separate presentation from behavior. Treating one component as
-ViewModel + View (TypeScript class as implicit ViewModel, HTML template as
-View) and singleton Services as Model is a widely used community mapping that
-bridges Angular to classic MVVM terminology. In larger applications, teams can
-optionally make that ViewModel explicit by moving presentation logic into a
-component-scoped service registered in `providers` so it can be tested without
-rendering templates.
+The internal MVVM role split follows three rules.
 
-Under that mapping, MVVM describes the three-role split linked by declarative
-binding rather than two-way binding. By default, each component and container
-binds strictly one way (state downward from `.ts` to `.html`, events upward
-from `.html` to `.ts`), shown by the plain 1-12 loop through `ParentComponent`
-and `ChildComponentA`. Two-way binding via `model()` is opt-in only for custom
-form controls such as `ChildComponentB`, where paired blue (1-3) and orange
-(4-6) edges sync one control value without making the rest of the tree two-way.
+- MVVM defines a three-role separation across Model, ViewModel, and View linked
+  by declarative binding rather than two-way binding, so strictly one-way
+  components still satisfy the pattern.
+- Each component pairs an **implicit ViewModel**, which holds ***component
+  presentation logic*** in the TypeScript class, with a View in the HTML
+  template, while singleton Services serve as the Model.
+- Unlike `@Injectable({ providedIn: 'root' })`, which creates one app-wide
+  singleton, a component's `@Component({ providers: [...] })` array registers a
+  **component-scoped service**, which shares ***one component lifecycle***.
+  Larger apps can optionally extract presentation logic into a component-scoped
+  ViewModel service so it can be unit-tested without rendering templates.
+
+In the diagram below, `ParentComponent` and `ChildComponentA` trace Angular's
+default one-way flow as a plain `1-12` loop, with state moving downward from
+`.ts` to `.html` and events moving upward from `.html` to `.ts`.
+`ChildComponentB` shows opt-in two-way binding via `model()` with paired blue
+(`1-3`) and orange (`4-6`) edges, scoped to one custom form control without
+turning the rest of the tree two-way.
 
 ```mermaid
 flowchart TB
@@ -271,6 +277,13 @@ flowchart TB
     style childCompA fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style childCompB fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
+
+> [!NOTE]
+> Per the official [Angular Components](https://angular.dev/guide/components)
+> guide, Angular defines an application as a tree of components and calls the
+> rendered template a component's view without using the labels MVVM or
+> ViewModel. Mapping a component to implicit ViewModel plus View and singleton
+> Services to Model is a common community convention.
 
 ### Horizontal Versus Vertical Separation
 
