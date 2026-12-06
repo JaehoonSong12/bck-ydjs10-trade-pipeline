@@ -132,7 +132,7 @@ in the table below.
 
 | Command (`npx ng ...`) | Generated Files (2025 Default) | Auto-Wired Side Effects |
 | --- | --- | --- |
-| `g c features/order-panel -d` | Folder (`.ts`, `.html`, `.scss`, `.spec.ts`) | Standalone `eo-` selector, `OnPush` |
+| `g c features/order-panel` | Folder (`.ts`, `.html`, `.scss`, `.spec.ts`) | Standalone `eo-` selector, `OnPush` |
 | `g s services/order-fsm` | Flat `order-fsm.ts` and `.spec.ts` | Root singleton (`@Service` in v22) |
 | `g g guards/auth` | `auth-guard.ts` and `.spec.ts` | Functional `CanActivateFn` stub |
 | `g interceptor http/auth` | `auth-interceptor.ts` and `.spec.ts` | Functional `HttpInterceptorFn` stub |
@@ -170,7 +170,7 @@ require explicit `standalone: false`.
 - Standalone architecture controls only how Angular resolves directives, pipes,
   and child components. By default, `npx ng g component` produces a standalone
   component split across separate `.ts`, `.html`, `.scss`/`.css`, and
-  `.spec.ts` files (`inline-template: false`, `inline-style: false`).
+  `.spec.ts` files (`--inline-template=false` and `--inline-style=false`).
 - Separate files (`templateUrl` and `styleUrl`) mirror **MVVM**
   (**M**odel-**V**iew-**V**iew**M**odel) on disk by keeping ViewModel logic
   (`.ts`), declarative View markup (`.html`), styles (`.scss`/`.css`), and
@@ -221,14 +221,16 @@ theming are needed.
   `[style.--token]="sig()"` bindings).
 - SCSS adds compile-time mixins, `@use` partials, and convenient **BEM**
   (**B**lock, **E**lement, **M**odifier) nesting (`&__element`, `&--modifier`).
-  SCSS is *required* for custom Angular Material M3 themes using
-  `@use '@angular/material' as mat;` with `mat.theme(...)` and validated
-  `mat.*-overrides(...)` mixins, which emit `--mat-sys-*` CSS variables.
+  SCSS is *required* for custom Angular Material 3 themes using
+  `@use '@angular/material' as mat;` where `mat.theme(...)` and
+  `mat.theme-overrides(...)` emit system `--mat-sys-*` CSS variables and
+  component mixins such as `mat.card-overrides(...)` emit component variables
+  (`--mat-card-*`).
 - Two clean architectures exist for Equity Orchestrator. Standardizing on
   `--style=scss` workspace-wide is *recommended* when customizing Material
   themes with BEM, whereas keeping plain `.css` in components works cleanly
-  when paired with a prebuilt M3 CSS theme or one global `.scss` theme file
-  exposing `--mat-sys-*` tokens.
+  when paired with a prebuilt Material 3 CSS theme or one global `.scss` theme
+  file exposing `--mat-sys-*` tokens.
 
 Each independent architectural choice for Angular components is summarized in
 the decision matrix below.
@@ -237,8 +239,8 @@ the decision matrix below.
 | --- | --- | --- | --- |
 | Dependency scope | Standalone (`imports`) | `NgModule` (`standalone: false`) | Explicit per-component imports |
 | File layout | Separate `.ts`, `.html`, style | Inline `template` / `styles` | File MVVM split, zero AOT cost |
-| Style scoping | `ViewEncapsulation.Emulated` | `ShadowDom` or `None` | Stop outward style leaks |
-| Stylesheet syntax | Plain `.css` (CLI default) | `.scss` (`--style=scss`) | Native CSS vs Material M3 Sass |
+| Style scoping | `ViewEncapsulation.Emulated` | `ShadowDom` or `None` | Outward style leak prevention |
+| Stylesheet syntax | Plain `.css` (CLI default) | `.scss` (`--style=scss`) | Native CSS vs Material 3 Sass |
 
 > [!NOTE]
 > Verified against official documentation on 2026-12-06
