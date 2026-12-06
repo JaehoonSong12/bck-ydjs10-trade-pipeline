@@ -31,39 +31,40 @@ the browser.
 
 ```mermaid
 flowchart TB
-    subgraph ioBand[" "]
-        browser([Browser])
-        db[(PostgreSQL)]
-    end
-
     subgraph springApp["spring-mvc-app"]
         subgraph ctrlLayer["ControllerLayer"]
             dispatcher[DispatcherServlet]
             ctrl[BasketController]
         end
 
-        subgraph modelLayer["ModelLayer"]
-            svc[BasketService]
-            model[PositionBasket]
-        end
-
         subgraph viewLayer["ViewLayer"]
             viewRes[ViewResolver]
             tpl[baskets.html]
         end
+
+        subgraph modelLayer["ModelLayer"]
+            svc[BasketService]
+            model[PositionBasket]
+        end
     end
 
-    browser -->|"1. HTTP GET /baskets"| dispatcher
+    subgraph ioBand[" "]
+        browser([Browser])
+        db[(PostgreSQL)]
+    end
+
     dispatcher -->|"2. route to handler"| ctrl
     ctrl -->|"3. load baskets"| svc
     svc -->|"4. SQL SELECT"| db
-    db -->|"5. return rows"| svc
     svc -->|"6. map to Model"| model
-    model -->|"7. return Model"| ctrl
-    ctrl -->|"8. return ModelAndView"| dispatcher
     dispatcher -->|"9. resolve view"| viewRes
     viewRes -->|"10. bind Model to HTML"| tpl
     tpl -->|"11. HTTP 200 full HTML"| browser
+
+    browser -->|"1. HTTP GET /baskets"| dispatcher
+    db -->|"5. return rows"| svc
+    model -->|"7. return Model"| ctrl
+    ctrl -->|"8. return ModelAndView"| dispatcher
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -76,8 +77,8 @@ flowchart TB
     style ioBand fill:transparent,stroke:none,stroke-width:0px
     style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 ### Legacy AngularJS -- MVW Example
