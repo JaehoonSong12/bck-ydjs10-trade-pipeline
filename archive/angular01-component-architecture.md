@@ -10,24 +10,25 @@ event-driven market data pipelines are placed in **FSM** (**F**inite **S**tate
 Angular components handle display through **MVVM**
 (**M**odel-**V**iew-**V**iew**M**odel) state mapping.
 
-## Architecture Evolution Across Three Models
+## Version Split and Component Architecture
 
 Whether Angular follows **MVC** (**M**odel-**V**iew-**C**ontroller) or MVVM
-depends on the framework generation because server-side MVC, legacy AngularJS
-(v1.x), and modern Angular (v2+) organize application layers differently. Each
-model is illustrated below using the same `PositionBasket` screen. All three
-diagrams place the server or data source at the top and the user or browser at
-the bottom so data flows downward and requests or events flow upward. Plain
-default edges trace 1-way unidirectional loops, while paired blue (downward)
-and orange (upward) edges highlight 2-way binding paths.
+depends on the major version because AngularJS (v1.x) and modern Angular (v2+)
+are two separate frameworks. Each model is illustrated below using the same
+`PositionBasket` screen. All three diagrams place the server or data source at
+the top and the user or browser at the bottom so data flows downward and
+requests or events flow upward. Plain default edges trace 1-way unidirectional
+loops, while paired blue (downward) and orange (upward) edges highlight 2-way
+binding paths.
 
 ### Java Spring MVC -- MVC Example
 
-Traditional **Java Spring MVC**, which applies a ***server front-controller
-pipeline***, splits an application horizontally across request routing,
-controllers, services, and server-rendered views. Every page interaction sends
-an HTTP request to `DispatcherServlet`, which delegates horizontally through
-one controller and returns rendered HTML to the browser.
+Traditional MVC splits an app horizontally across one controller and one large
+view, updating UI elements manually. In **Java Spring MVC**, which applies a
+***server front-controller pipeline***, every page interaction sends an HTTP
+request to `DispatcherServlet`, which delegates horizontally through
+`BasketController` and `BasketService` before returning server-rendered HTML to
+the browser.
 
 ```mermaid
 flowchart TB
@@ -87,10 +88,9 @@ flowchart TB
 
 ### Legacy AngularJS -- MVW Example
 
-Legacy AngularJS (v1.x) moved rendering into the browser using controllers and
-shared `$scope` objects. Because two-way binding made `$scope` act like a
-ViewModel, AngularJS was officially labeled **MVW**
-(**M**odel-**V**iew-**W**hatever) by project lead Igor Minar to end naming
+Legacy AngularJS (v1.x) started as MVC with controllers and `$scope` objects.
+Because two-way binding made `$scope` act like a ViewModel, project lead Igor
+Minar called it **MVW** (**M**odel-**V**iew-**W**hatever) to end naming
 arguments. A dirty-checking digest loop continuously compared `$scope` values
 against the **DOM** (**D**ocument **O**bject **M**odel), which led to tight
 coupling as screens grew.
@@ -156,17 +156,17 @@ flowchart TB
 
 ### Modern Angular -- CBA Example
 
-Modern Angular (v2+ to current) removed controllers and `$scope` completely and
-adopted **CBA** (**C**omponent-**B**ased **A**rchitecture), which uses
-***nested UI blocks*** split vertically into self-contained component units
-backed by shared services. At the application level, the UI forms a component
-tree, while each individual component works like MVVM inside.
+Modern Angular (v2+ to current) removed controllers and `$scope` completely.
+The full app is built with **CBA** (**C**omponent-**B**ased **A**rchitecture),
+which uses ***nested UI blocks*** in a tree, while each individual component
+behaves like MVVM inside. Modern Angular splits an app vertically into
+self-contained component units backed by shared services.
 
 - Each TypeScript **Component Class**, which acts as a ***local state
   handler***, stores UI state and click handlers for one visual block.
 - Each HTML **Template**, which forms a ***declarative UI view***, renders the
   DOM automatically from class state.
-- Shared state, FSM rules, and Spring Boot HTTP calls live in singleton
+- Shared state, FSM rules, and Spring Boot HTTP calls are placed in singleton
   **Services**, which hold ***shared business logic***, registered via
   `@Injectable({ providedIn: 'root' })` (or Angular v22+ `@Service()`), never
   bare `@Injectable()` without a provider.
@@ -246,15 +246,19 @@ flowchart TB
     style childCompB fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
-The table below compares Java Spring MVC, legacy AngularJS, and modern Angular.
+### Horizontal Versus Vertical Separation
 
-| Framework | Official Structure | Core Building Blocks | Update Style |
-| --- | --- | --- | --- |
-| Java Spring MVC | Horizontal server layers | `DispatcherServlet`, `@Controller`, View | Server-rendered HTML |
-| Legacy AngularJS (v1.x) | MVW (MVC / MVVM mix) | Controllers and `$scope` | Two-way digest loops |
-| Modern Angular (v2+) | CBA (component tree) | Components and Services | Reactive data binding |
+Comparing the three models highlights the shift from horizontal app layers to
+vertical component slices. The table below compares traditional MVC, legacy
+AngularJS, and modern Angular.
 
-## Reactive Composition and Data Boundaries
+| Framework            | Official Structure    | Core Building Blocks           | Update Style                      |
+| -------------------- | --------------------- | ------------------------------ | --------------------------------- |
+| Traditional MVC      | Horizontal app layers | One controller, one large view | Manual or server-rendered updates |
+| AngularJS (v1.x)     | MVW (MVC / MVVM mix)  | Controllers and `$scope`       | Two-way digest loops              |
+| Modern Angular (v2+) | CBA (component tree)  | Components and Services        | Reactive data binding             |
+
+### Reactive Composition and Data Boundaries
 
 Parent and child components communicate only through input and output bindings
 instead of editing each other directly.
