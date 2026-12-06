@@ -91,9 +91,14 @@ flowchart TB
 Legacy AngularJS (v1.x) started as MVC with controllers and `$scope` objects.
 Because two-way binding made `$scope` act like a ViewModel, project lead Igor
 Minar called it **MVW** (**M**odel-**V**iew-**W**hatever) to end naming
-arguments. A dirty-checking digest loop continuously compared `$scope` values
-against the **DOM** (**D**ocument **O**bject **M**odel), which led to tight
-coupling as screens grew.
+arguments. In that 2012 declaration, "Whatever" meant "whatever works for you"
+between the Model and the View. In practice, `WhateverLayer` is a hybrid middle
+layer combining an MVC-style controller (`BasketCtrl`), an MVVM-style
+presentation state bag (`$scope`), and a dirty-checking `Digest Loop`.
+`BasketCtrl` attaches data and handlers onto `$scope`, `ng-model` writes user
+edits upward from the **DOM** (**D**ocument **O**bject **M**odel) into
+`$scope`, and `Digest Loop` continuously compares `$scope` values against the
+DOM to sync changes back down, which led to tight coupling as screens grew.
 
 ```mermaid
 flowchart TB
@@ -170,6 +175,15 @@ self-contained component units backed by shared services.
   **Services**, which hold ***shared business logic***, registered via
   `@Injectable({ providedIn: 'root' })` (or Angular v22+ `@Service()`), never
   bare `@Injectable()` without a provider.
+
+MVVM describes this three-role split (singleton Service as Model, TypeScript
+Component Class as ViewModel, and HTML Template as View linked by declarative
+binding), not two-way binding. By default, each component and container binds
+strictly one way (state downward from `.ts` to `.html`, events upward from
+`.html` to `.ts`), shown by the plain 1-12 loop through `ParentComponent` and
+`ChildComponentA`. Two-way binding via `model()` is opt-in only for custom form
+controls such as `ChildComponentB`, where paired blue and orange edges sync one
+control value without making the rest of the tree two-way.
 
 ```mermaid
 flowchart TB
