@@ -1,0 +1,746 @@
+
+
+
+
+
+Angular question, what the heck is this component architecture? I cannot really get it. Is it so different than mvc? Is it correct to use fsm model to abstract logic, and angular's MatDialog.... default components to abstract presentation?
+
+Component architecture reorganizes the traditional MVC boundaries into a recursive tree of self-contained modules. Your proposed pattern—abstracting state/logic into a Finite State Machine (FSM) and relegating UI purely to Angular Material components—is the exact enterprise-standard implementation of the Container/Presenter (Smart/Dumb) pattern.
+
+Component Architecture vs. Traditional MVC
+Traditional MVC typically maps one Controller to one monolithic View. Component-Based Architecture (CBA) fractures this into a tree of autonomous nodes.
+
+Instead of a horizontal separation of concerns across the whole application, Angular uses a vertical separation per component:
+
+The Component Class (ViewModel/Controller): Binds data to the view and captures user events.
+
+The Template (View): Renders the DOM based on the class's state.
+
+The Service (Model/FSM): Injected as a singleton to handle global state, business logic, and external I/O.
+
+In MVC, the Controller dictates the View. In Angular, components are reactive nodes that compose together. A parent component passes data down via @Input(), and children broadcast actions up via @Output().
+
+The FSM / Presentation Abstraction
+Abstracting logic to an FSM and presentation to MatDialog is not only correct, it creates a strict, testable architectural boundary. It prevents the most common Angular anti-pattern: fat components that mix DOM manipulation with business logic.
+
+Here is how the boundaries should be drawn:
+
+1. The FSM (State & Logic Layer)
+Implemented as an @Injectable() service. It owns the state, valid transitions, and side effects (like HTTP calls). It is completely decoupled from Angular's rendering engine and has no knowledge of the DOM, HTML, or MatDialog. It exposes state via Observables or Signals.
+
+2. The Container Component (The Glue)
+This component acts as the bridge. It injects the FSM and reacts to its state changes. It makes the decision to invoke the UI, but it does not define what the UI looks like.
+
+3. The Presentation Component (The View)
+This is the MatDialog content or your custom dumb components. They receive raw data, apply your BEM classes, and emit events. They do not inject the FSM.
+
+Implementation Example
+TypeScript
+// 1. The Container Component (Smart)
+@Component({
+  selector: 'app-checkout-container',
+  template: `<button (click)="onStart()">Checkout</button>`
+})
+export class CheckoutContainerComponent implements OnInit {
+  private dialogRef: MatDialogRef<CheckoutModalComponent> | null = null;
+
+  constructor(
+    private checkoutFsm: CheckoutFsmService,
+    private dialog: MatDialog
+  ) {}
+
+  ngOnInit() {
+    // React to FSM state changes to orchestrate the UI
+    this.checkoutFsm.state$.subscribe(state => {
+      if (state === 'REQUIRES_PAYMENT' && !this.dialogRef) {
+        this.dialogRef = this.dialog.open(CheckoutModalComponent, {
+          data: { /* ... */ }
+        });
+        
+        // Feed UI events back into the FSM
+        this.dialogRef.afterClosed().subscribe(result => {
+          this.dialogRef = null;
+          if (result === 'CANCEL') this.checkoutFsm.dispatch('CANCEL_PAYMENT');
+        });
+      }
+    });
+  }
+
+  onStart() {
+    this.checkoutFsm.dispatch('INITIATE_CHECKOUT');
+  }
+}
+
+// 2. The Presentation Component (Dumb)
+@Component({
+  selector: 'app-checkout-modal',
+  template: `
+    <h2 mat-dialog-title>Payment</h2>
+    <mat-dialog-content>...</mat-dialog-content>
+    <mat-dialog-actions>
+      <button (click)="close('CANCEL')">Cancel</button>
+    </mat-dialog-actions>
+  `
+})
+export class CheckoutModalComponent {
+  constructor(private dialogRef: MatDialogRef<CheckoutModalComponent>) {}
+
+  close(action: string) {
+    this.dialogRef.close(action);
+  }
+}
+By isolating the FSM, you can unit test your entire checkout flow, error handling, and route guarding purely in TypeScript without ever spinning up the Angular DOM or testing MatDialog renders.
+
+
+
+
+
+This is too wordy, hard to understand explain, can you make it less wordy but still includes key points
+
+Yes, abstracting logic to an FSM and presentation to MatDialog is exactly correct. This implements the strict Container/Presenter (Smart/Dumb) architectural boundary.
+
+Component Architecture vs. MVC
+
+Traditional MVC: Separates concerns horizontally across the application (one Controller driving a monolithic View).
+
+Component Architecture: Fractures the app into a vertical tree of autonomous nodes. Data flows down (@Input), events broadcast up (@Output).
+
+The Three-Layer Architecture
+
+FSM Service (Logic): An @Injectable() that owns state transitions, HTTP calls, and business rules. It has zero knowledge of the DOM or Angular rendering.
+
+Container Component (Glue): Injects the FSM and subscribes to its state. It orchestrates when to show UI (like triggering MatDialog.open()) without defining what the UI looks like.
+
+Presenter Component (View): The MatDialog content. Purely visual. It accepts raw data, applies BEM styles, and emits UI events back to the container. It never injects the FSM.
+
+Compact Implementation:
+
+TypeScript
+// 1. FSM (Pure Logic)
+@Injectable() export class Fsm { 
+  state$ = new BehaviorSubject('IDLE'); 
+}
+
+// 2. Container (Bridging FSM to UI)
+@Component({ template: `<button (click)="fsm.next('PAY')">Pay</button>` })
+export class Container {
+  constructor(public fsm: Fsm, dialog: MatDialog) {
+    fsm.state$.subscribe(s => {
+      if (s === 'PAY') dialog.open(DialogUi).afterClosed().subscribe(e => fsm.next(e));
+    });
+  }
+}
+
+// 3. Presenter (Dumb UI)
+@Component({ template: `<button (click)="ref.close('DONE')">Confirm</button>` })
+export class DialogUi {
+  constructor(public ref: MatDialogRef<DialogUi>) {}
+}
+
+
+
+
+
+
+
+
+
+Is this actually unidirsctional?
+
+It forms a unidirectional cycle (the Flux/Redux pattern). Data strictly flows down, and events strictly flow up. The flow never reverses mid-cycle.
+
+Data Flow (Down): FSM (Source of Truth) → Container (Subscriber) → Presenter (Renderer).
+
+Event Flow (Up): Presenter (DOM Event) → Container (Handler) → FSM (State Mutator).
+
+Under the hood in Angular:
+Because the Presenter never mutates state directly, this architecture aligns perfectly with Angular's top-down change detection tree. It physically prevents the ExpressionChangedAfterItHasBeenCheckedError. A child component only fires an event to trigger a new state transition in the FSM, rather than mutating the parent's data during the current render cycle.
+
+The state is immutable from the perspective of the UI. The UI can only request a change, never execute it.
+
+
+
+
+
+
+
+
+
+Actually trivial question, fsm, container, presenter, it sounds not consistent naming, what would be more officially standard and consistent
+
+You are right. The colloquial terms mix domains: "FSM" is a mathematical concept, "Container" is structural, and "Presenter" is a UI pattern.
+
+In enterprise Angular architectures (especially those influenced by NgRx or strict unidirectional data flows), the officially standard naming convention is the Facade / Feature / UI pattern.
+
+Here is the consistent terminology and how it maps to file structures:
+
+1. The Facade (Replaces "FSM")
+Instead of exposing a raw state machine, you wrap the logic in a Facade service. It hides the underlying FSM, RxJS subjects, or Signals from the components.
+
+Standard Naming: [Feature]Facade or [Feature]Store
+
+Example: CheckoutFacade (checkout.facade.ts)
+
+Role: Exposes only clean state observables/signals and specific action methods (pay(), cancel()).
+
+2. The Feature Component (Replaces "Container")
+This is the smart entry point for the route or domain. It is usually just named after the feature itself and grouped in a dedicated directory to denote its role as a container.
+
+Standard Naming: [Feature]Component
+
+Example: CheckoutComponent (checkout.component.ts inside a features/ or containers/ folder)
+
+Role: Injects the CheckoutFacade. It passes async data down and wires up events.
+
+3. The UI Component (Replaces "Presenter")
+These are the dumb components. They are named exactly for the visual element they represent on the screen, completely agnostic to the business domain driving them.
+
+Standard Naming: [Element]Component
+
+Example: PaymentModalComponent or CheckoutFormComponent (payment-modal.component.ts inside a ui/ or components/ folder)
+
+Role: Strictly @Input() and @Output(). Renders the DOM.
+
+Standard Directory Structure
+This naming convention enforces the architectural boundaries at the file-system level:
+
+Plaintext
+src/app/checkout/
+├── data-access/               # (The Logic)
+│   ├── checkout.fsm.ts        # Internal state machine (hidden)
+│   └── checkout.facade.ts     # Injected by the Feature component
+├── features/                  # (The Containers)
+│   └── checkout/
+│       ├── checkout.component.ts
+│       └── checkout.component.html
+└── ui/                        # (The Presenters)
+    └── payment-modal/
+        ├── payment-modal.component.ts
+        └── payment-modal.component.scss
+
+
+
+
+
+
+
+
+
+
+
+?? So sub dir names should be data-access, feature, ui???? That also seem weird tho?
+
+That specific directory naming (data-access, features, ui) comes directly from Nx Workspaces and Domain-Driven Design (DDD). It is the enterprise standard for massive Angular monorepos because it allows architects to enforce dependency rules via linters (e.g., a ui library is physically blocked from importing a data-access library).
+
+If you are not working inside a massive monorepo, standard Angular CLI projects typically use the Container/Component folder structure. It is less rigid but achieves the exact same unidirectional boundary.
+
+The Standard Angular Structure
+services/ (The Logic): Holds the Facades, FSMs, and API calls.
+
+containers/ (The Smart Glue): Holds the routable components that inject services. (Often called pages/ or views/ in smaller apps).
+
+components/ (The Dumb UI): Holds pure presentational components, like your MatDialog templates.
+
+Plaintext
+src/app/checkout/
+├── services/
+│   ├── checkout.fsm.ts
+│   └── checkout.facade.ts
+├── containers/
+│   └── checkout-page/
+│       ├── checkout-page.component.ts
+│       └── checkout-page.component.html
+└── components/
+    └── payment-modal/
+        ├── payment-modal.component.ts
+        └── payment-modal.component.scss
+Both structures execute the exact same Smart/Dumb architecture under the hood. Nx uses data-access/feature/ui to scale across hundreds of shared libraries, while standard Angular apps default to services/containers/components to keep feature modules self-contained and readable.
+
+
+
+
+
+
+
+
+
+
+
+
+Ok, quick question, but need official or the most standard practice,
+
+
+
+Say,
+
+I implemented ui with FSM model, conditionals exist to enable/disable control UIs, notification mmessages,... etc
+
+
+
+Is this correct way to utilize FSM
+
+Yes, this is exactly the correct way. Using the FSM's current state to drive UI conditionals is the primary architectural benefit of using an FSM in the frontend.
+
+It officially eliminates the "Boolean Explosion" anti-pattern. Instead of juggling multiple boolean flags (isLoading, isSubmitted, hasError)—which often leads to impossible UI states like showing a loading spinner and an error at the same time—the FSM guarantees the UI is only ever in one mutually exclusive state.
+
+Here is the standard practice for mapping FSM states to the UI in an Angular template:
+
+1. Structural Rendering (Showing/Hiding)
+Use the FSM state as the single source of truth for structural directives. In modern Angular (v17+), this is best handled with the @switch control flow, which forces you to handle every specific state and a fallback.
+
+HTML
+<!-- The UI structurally adapts based on the strict FSM state -->
+@switch (fsmState()) {
+  @case ('PROCESSING_PAYMENT') {
+    <app-spinner message="Authorizing..."></app-spinner>
+  }
+  @case ('PAYMENT_FAILED') {
+    <app-notification type="error" [message]="fsmError()"></app-notification>
+  }
+  @case ('SUCCESS') {
+    <app-receipt [data]="receiptData()"></app-receipt>
+  }
+}
+2. Attribute Binding (Enabling/Disabling Controls)
+Instead of keeping a separate isButtonDisabled variable, derive the disabled state dynamically by checking if the FSM is currently in a state that permits the action.
+
+HTML
+<!-- Disable the button unless the FSM is in the exact state required to proceed -->
+<button 
+  (click)="submit()" 
+  [disabled]="fsmState() !== 'AWAITING_USER_CONFIRMATION'">
+  Confirm Order
+</button>
+The Golden Rule for this architecture:
+The FSM (in your TypeScript service) dictates what state the system is in. The template (your HTML) dictates what that state looks like visually. The template should never calculate state, and the FSM should never know about buttons or messages.
+
+Are you using Angular 17+ Control Flow (@switch) for this, or the classic *ngIf / [ngSwitch] directives?
+
+
+
+
+
+
+
+
+
+Atually, each state defines each control's state, in the case of events, for example, when apply button is disabled, but clicked, error message show up, and such messages vary depending on state of FSM, I'd say.
+
+
+
+Ever since I have done this, yes, boolean flags decreased, but question, i don't know what is the right standarded design pattern to get string values to print out error, success, notification.... based on fsm state
+
+The standard design pattern to handle this is the State-to-View-Model Mapping (Dictionary Pattern).
+
+The golden rule is that your FSM must remain completely ignorant of human-readable strings, languages, or UI components. The FSM emits abstract states or error codes, and the Presentation Layer translates those codes into strings using a dictionary or translation pipe.
+
+Here is how enterprise Angular applications structure this to handle dynamic messages and invalid actions.
+
+1. The FSM Emits Codes, Not Strings
+Instead of the FSM state being just a string like 'ERROR', the FSM state should be an object (context) that holds the exact status and a specific code indicating why it is in that state.
+
+TypeScript
+// fsm.model.ts
+export type FsmState = 'IDLE' | 'PROCESSING' | 'ERROR';
+export type ErrorCode = 'MISSING_FIELDS' | 'EXPIRED_CARD' | 'NETWORK_DOWN' | null;
+
+export interface AppState {
+  status: FsmState;
+  errorCode: ErrorCode;
+}
+2. The Dictionary Pattern (View Layer Mapping)
+In your UI Component (or Facade), you define a Record that strictly maps every possible FSM state or error code to a human-readable string. This keeps all text strictly inside the presentation layer.
+
+TypeScript
+// checkout.component.ts
+import { Component, computed, inject } from '@angular/core';
+
+@Component({
+  template: `
+    @if (fsmState().status === 'ERROR') {
+      <div class="error-toast">
+        <!-- Safely maps the code to the string, with a fallback -->
+        {{ errorMessages[fsmState().errorCode] || 'An unknown error occurred.' }}
+      </div>
+    }
+  `
+})
+export class CheckoutComponent {
+  fsmState = inject(CheckoutFacade).state; // Assuming an Angular Signal
+
+  // The UI Dictionary explicitly defines strings for FSM codes
+  errorMessages: Record<string, string> = {
+    'MISSING_FIELDS': 'Please fill out all required fields before applying.',
+    'EXPIRED_CARD': 'Your card has expired. Please update your payment method.',
+    'NETWORK_DOWN': 'Unable to reach the server. Try again in a moment.'
+  };
+}
+Note: In massive applications, errorMessages is often replaced by an i18n pipe in the HTML, like {{ 'ERRORS.' + fsmState().errorCode | translate }}.
+
+3. Handling "Invalid Action" Notifications
+You mentioned clicking an "Apply" button when it is logically disabled to show an error message explaining why they can't click it.
+
+Native HTML <button disabled> swallows click events, meaning you cannot trigger a notification. To achieve the UX you described, you use the Action Rejection Pattern:
+
+Leave the button natively enabled, but visually style it as disabled (e.g., using aria-disabled="true" or a CSS class).
+
+Let the click event fire.
+
+Send the event to the FSM.
+
+The FSM evaluates if the action is allowed in the current state. If not, it transitions to a temporary ERROR state with a specific rejection code, which triggers the notification.
+
+HTML
+<!-- Component HTML -->
+<button 
+  [class.visually-disabled]="!canApply()"
+  (click)="onApplyClick()">
+  Apply
+</button>
+TypeScript
+// Component TypeScript
+onApplyClick() {
+  // We send the intent to the Facade/FSM regardless of visual state
+  this.facade.dispatch('APPLY_CLICKED');
+}
+TypeScript
+// Inside the FSM Logic
+handleEvent(event: string) {
+  if (event === 'APPLY_CLICKED') {
+    if (this.currentState === 'MISSING_DATA') {
+      // Reject the action by updating the state context with a code
+      this.updateState({ status: 'ERROR', errorCode: 'MISSING_FIELDS' });
+    } else {
+      // Proceed with normal flow
+      this.updateState({ status: 'PROCESSING', errorCode: null });
+    }
+  }
+}
+By decoupling the logic of rejection (FSM code) from the display of rejection (UI Dictionary), you can easily change error phrasing, support multiple languages, and add new FSM states without ever touching your core state machine logic.
+
+
+
+
+
+
+
+
+
+
+I don't get dictionary pattern, what is this?
+
+The Dictionary Pattern (often called a Map or Lookup Table) is a way to separate logic from presentation. Instead of writing code with hardcoded text (like if (error === 'MISSING_FIELDS') { showMessage('Please fill out all fields') }), you use a simple JavaScript object to map a status code directly to a human-readable string.
+
+It acts exactly like a real-world dictionary: you look up a "word" (the error code) and get back the "definition" (the error message).
+
+Why use it?
+When you use a Finite State Machine (FSM), the FSM should only care about abstract states and codes ('IDLE', 'PROCESSING', 'MISSING_FIELDS'). It shouldn't know anything about the English language, what the UI looks like, or how a message is displayed.
+
+If you hardcode error messages inside the FSM:
+
+It breaks separation of concerns: The logic layer is now doing the UI's job.
+
+It is harder to translate: If you want to support Spanish, you can't easily swap out the text if it is buried in your logic service.
+
+It creates bloated components: Without a dictionary, you end up writing massive switch statements or chained if/else blocks in your components just to figure out what string to display.
+
+How it works
+1. The FSM emits a clean code:
+
+TypeScript
+// The FSM only knows about the 'MISSING_FIELDS' code. It doesn't know the message.
+fsm.updateState({ status: 'ERROR', errorCode: 'MISSING_FIELDS' });
+2. The UI Component holds the Dictionary:
+You define a simple object (the dictionary) where the keys are the possible FSM codes, and the values are the strings you want the user to see.
+
+TypeScript
+// The Dictionary mapping codes to strings
+const errorMessages = {
+  'MISSING_FIELDS': 'Please fill out all required fields before applying.',
+  'EXPIRED_CARD': 'Your card has expired. Please update your payment method.',
+  'NETWORK_DOWN': 'Unable to reach the server. Try again in a moment.'
+};
+3. The Template looks up the message:
+Instead of writing conditional logic in HTML, you just pass the current FSM code into the dictionary to get the message.
+
+HTML
+<!-- If fsm.errorCode is 'MISSING_FIELDS', this prints "Please fill out all required fields..." -->
+<div class="error-toast">
+  {{ errorMessages[fsm.errorCode] }}
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+Question, as FSM state changes, multiple UI controls indivisual state is changing, in the case, is this still correct? 1 fsm state implies multiple control ui states and each has all different error/success/notify msg strings
+
+Yes, this is absolutely correct. In fact, driving multiple UI controls from a single FSM state is exactly why this architecture exists.
+
+In enterprise architecture, this is called State Projection or the View Model Pattern.
+
+A single FSM state (like VERIFICATION_FAILED) represents the business reality. The UI layer takes that single reality and "projects" it into multiple visual realities (disabling a button, highlighting an input red, and showing a specific banner message).
+
+Here is the standard way to map 1 FSM state to multiple UI controls and messages without creating a mess.
+
+The View Model Pattern
+Instead of writing complex logic in your HTML template, you intercept the FSM state in your Component (or Facade) and map it into a single ViewModel object. This object contains all the derived flags and specific strings for every control on the screen.
+
+In modern Angular, you do this using a computed Signal (or an RxJS map operator).
+
+1. The FSM (Business Reality)
+The FSM emits a single, simple state describing what went wrong.
+
+TypeScript
+// The FSM state is simple and completely ignores the UI
+export interface FsmState {
+  status: 'IDLE' | 'VERIFICATION_FAILED' | 'SUCCESS';
+  reasonCode: 'AGE_RESTRICTION' | 'MISSING_DOCS' | null;
+}
+2. The Component (Translating to View Reality)
+The component takes that one state and breaks it apart into a dictionary of specific UI rules.
+
+TypeScript
+import { Component, computed, inject } from '@angular/core';
+
+@Component({
+  template: `
+    <!-- 1. Global Notification -->
+    @if (view().globalBanner) {
+      <div class="alert">{{ view().globalBanner }}</div>
+    }
+
+    <!-- 2. Specific Input Control -->
+    <input type="text" [class.error]="view().ageInputError" />
+    @if (view().ageInputError) {
+      <span class="error-msg">{{ view().ageInputError }}</span>
+    }
+
+    <!-- 3. Button Control -->
+    <button [disabled]="view().submitDisabled">Submit</button>
+  `
+})
+export class CheckoutComponent {
+  fsm = inject(CheckoutFacade);
+
+  // 1 FSM State -> Multiple specific UI control states
+  view = computed(() => {
+    const state = this.fsm.state();
+
+    return {
+      // Control 1: Global Banner Message
+      globalBanner: state.status === 'VERIFICATION_FAILED' 
+        ? 'We could not verify your identity. Please see errors below.' 
+        : null,
+
+      // Control 2: Specific Input Error Message
+      ageInputError: state.reasonCode === 'AGE_RESTRICTION' 
+        ? 'You must be at least 18 years old.' 
+        : state.reasonCode === 'MISSING_DOCS'
+        ? 'Please upload your ID.'
+        : null,
+
+      // Control 3: Button State
+      submitDisabled: state.status !== 'IDLE'
+    };
+  });
+}
+Why this is the correct architectural choice:
+Guaranteed Consistency: Because all three UI controls derive their state from the exact same FSM state at the exact same time, it is physically impossible to have UI bugs like the button being enabled while the error banner is showing.
+
+Template Simplicity: Your HTML remains completely "dumb". It just asks view().ageInputError—it doesn't have to calculate why there is an error.
+
+Easy Maintenance: If you add a new FSM state tomorrow (like NETWORK_DOWN), you only update the TypeScript computed block to add the new messages. You don't have to touch the HTML template at all.
+
+
+
+
+
+
+
+
+
+
+
+
+I'm a bit confused, so FSM flow service should internally have viewModel and view model is not supposed to be directly interface with component? Or they are parallel, meaning, both fsm obj and view model obj are interfacing with component?
+
+The FSM service should never know about the ViewModel. If the FSM service contains the ViewModel, you have accidentally mixed business logic with UI logic, breaking the architecture.
+
+The Component acts as the translator between the two. It takes the pure FSM state and converts it into the ViewModel for the HTML template to consume.
+
+Here is the exact chain of command:
+
+The Unidirectional Flow
+The FSM Service (Business Reality): Emits pure, abstract states (VERIFICATION_FAILED). It has zero knowledge of buttons, colors, or text.
+
+The Component TypeScript (The Translator): Injects the FSM. It reads the abstract state and computes the ViewModel ({ submitDisabled: true, errorMessage: '...' }).
+
+The Component HTML (UI Reality): Binds strictly to the ViewModel. It never interacts with the FSM directly.
+
+Visualizing the Boundary
+1. The FSM Service (Strictly Business Logic)
+
+TypeScript
+@Injectable()
+export class CheckoutFsm {
+  // Pure state. No UI concepts allowed here.
+  state = signal({ status: 'ERROR', code: 'AGE_RESTRICTION' }); 
+}
+2. The Component (The Bridge)
+
+TypeScript
+@Component({ ... })
+export class CheckoutComponent {
+  // 1. Inject the FSM
+  private fsm = inject(CheckoutFsm);
+
+  // 2. Build the ViewModel locally inside the component
+  viewModel = computed(() => {
+    const currentState = this.fsm.state();
+    
+    // Translate business state -> UI state
+    return {
+      showSpinner: currentState.status === 'PROCESSING',
+      submitDisabled: currentState.status !== 'IDLE',
+      bannerText: currentState.code === 'AGE_RESTRICTION' ? 'Must be 18+' : ''
+    };
+  });
+
+  // 3. Forward UI events back to the FSM
+  onSubmit() {
+    this.fsm.dispatch('SUBMIT_CLICKED');
+  }
+}
+Why They Must Be Separate
+If you put the ViewModel inside the FSM service, the FSM becomes tightly coupled to that specific web page.
+
+By keeping the ViewModel inside the Component, you could reuse that exact same CheckoutFsm service for a command-line interface, a native mobile app, or a completely different UI layout, because the FSM is just emitting mathematical states, leaving it up to the specific UI to decide how to "view" them.
+
+
+
+
+
+
+
+
+
+
+
+What exactly is view model design pattern, is it the same thing as MVVM?
+
+Yes, it is fundamentally the exact same concept. MVVM (Model-View-ViewModel) is the overarching architectural pattern, and the ViewModel is the central component that makes that architecture work.
+
+When developers talk about the "ViewModel pattern" in modern frontend frameworks like Angular, React, or Vue, they are applying the core principles of MVVM to component design.
+
+Here is the breakdown of how the architecture works and why it is different from traditional MVC.
+
+The MVVM Triad
+Model (The Business Reality):
+This is your raw data, business logic, APIs, and in our previous examples, the FSM Service. It knows the business rules (e.g., status: 'VERIFICATION_FAILED') but knows absolutely nothing about the screen.
+
+ViewModel (The Translator):
+This is a specialized object that sits between the Model and the View. It reads the raw Model data and converts it into properties specifically formatted for the UI (e.g., isSubmitDisabled: true, errorMessage: 'Invalid Age').
+
+View (The UI Reality):
+This is your HTML template. It is completely "dumb" and purely declarative. It does no calculations; it simply binds to the properties exposed by the ViewModel.
+
+Why MVVM is Different (The Magic of Data Binding)
+The defining characteristic of MVVM—and what separates it from MVC (Model-View-Controller) or MVP (Model-View-Presenter)—is Declarative Data Binding.
+
+In MVC/MVP (Imperative): The Controller or Presenter directly manipulates the View. It says, "Hey Button, disable yourself" or document.getElementById('btn').disabled = true.
+
+In MVVM (Reactive): The ViewModel never talks to the View. It doesn't even know the View exists. The ViewModel simply updates its own internal data (this.isSubmitDisabled = true), and the View, which is "listening" (bound) to the ViewModel, automatically updates itself.
+
+How it maps to modern Angular
+Angular was heavily inspired by MVVM (which originally came from Microsoft for WPF/C# applications).
+
+When you write an Angular component, you are essentially writing an MVVM architecture:
+
+The FSM/Service is the Model.
+
+The Component Class (.ts file) acts as the ViewModel.
+
+The Template (.html file) is the View.
+
+When we created that view = computed(() => { ... }) object in the previous example, we were creating an explicit, highly organized ViewModel object inside the component class. This guarantees that your HTML template only ever reads from one clean, predictable source of truth, rather than calling multiple scattered functions or injecting services directly into the HTML.
+
+
+
+
+
+
+
+
+
+
+
+Ok it feels then I making view model desgin pattern on top of defualt MVVM??? So having unesseary works?
+
+You are not building a ViewModel on top of a ViewModel; you are actually fulfilling Angular's intended MVVM architecture by making the ViewModel explicit.
+
+When developers say Angular is "MVVM out of the box," they mean the Component class (.ts) is capable of acting as a ViewModel. But by default, Angular doesn't force you to structure it well.
+
+Without your explicit ViewModel object, most developers write "messy MVVM." Let's look at the difference to see why what you are doing is the correct, necessary work for enterprise scaling.
+
+1. Messy MVVM (The "Default" Angular Way)
+This is how most people write Angular. The Component class is technically the ViewModel, but the logic is scattered across multiple unconnected variables and getters.
+
+TypeScript
+@Component({
+  template: `
+    <button [disabled]="fsm.state().status !== 'IDLE'">Submit</button>
+    @if (fsm.state().code === 'AGE_RESTRICTION') {
+      <span class="error">Must be 18+</span>
+    }
+  `
+})
+export class CheckoutComponent {
+  // Injecting the Model directly into the View!
+  fsm = inject(CheckoutFsm); 
+  
+  // This is technically MVVM, but the View (HTML) is doing the 
+  // ViewModel's job by calculating the logic in the template.
+}
+Why it's bad: The HTML template is doing business logic. If the FSM changes, you have to rewrite your HTML.
+
+2. Explicit MVVM (What You Are Doing)
+By creating an explicit viewModel (or view()) object, you are taking the responsibility of translation out of the HTML template and putting it where it belongs: in the Component class.
+
+TypeScript
+@Component({
+  template: `
+    <button [disabled]="view().submitDisabled">Submit</button>
+    @if (view().bannerText) {
+      <span class="error">{{ view().bannerText }}</span>
+    }
+  `
+})
+export class CheckoutComponent {
+  private fsm = inject(CheckoutFsm);
+  
+  // You are building an explicit ViewModel object here.
+  // This is the correct, highly structured MVVM pattern.
+  view = computed(() => ({
+    submitDisabled: this.fsm.state().status !== 'IDLE',
+    bannerText: this.fsm.state().code === 'AGE_RESTRICTION' ? 'Must be 18+' : ''
+  }));
+}
+Is it unnecessary work?
+It feels like extra work on day one, but it is necessary work for scaling.
+
+You get pure HTML: Your templates become incredibly easy to read. They just ask for a boolean or a string.
+
+You get extreme testability: You can unit test the view object in TypeScript without ever rendering the DOM. You can assert expect(component.view().submitDisabled).toBeTrue() instantly.
+
+You decouple the FSM: If the FSM completely changes how it works internally next year, you only update the computed() block. Your HTML doesn't change at all.
+
+You aren't reinventing the wheel; you are just organizing the spokes properly. This pattern (often called the Component Store Pattern or Local State Pattern) is the gold standard for complex Angular architecture.
+
