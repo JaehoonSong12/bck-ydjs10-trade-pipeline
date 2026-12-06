@@ -15,7 +15,9 @@ Angular components handle display through **MVVM**
 Whether Angular follows **MVC** (**M**odel-**V**iew-**C**ontroller) or MVVM
 depends on the framework generation because server-side MVC, legacy AngularJS
 (v1.x), and modern Angular (v2+) organize application layers differently. Each
-model is illustrated below using the same `PositionBasket` screen.
+model is illustrated below using the same `PositionBasket` screen. All three
+diagrams place the server or data source at the top and the user or browser at
+the bottom so data flows downward and requests or events flow upward.
 
 ### Java Spring MVC -- MVC Example
 
@@ -27,37 +29,41 @@ one controller and returns rendered HTML to the browser.
 
 ```mermaid
 flowchart TB
-    browser([Browser])
-    note1@{ shape: tag-rect, label: "1-Way Round Trip (1-8)<br/>Model -> HTML per request<br/>No client binding" }
+    db[(PostgreSQL)]
+    note1@{ shape: tag-rect, label: "1-Way Round Trip (1-11)<br/>Request up (1-4)<br/>HTML down (5-11), no binding" }
 
     subgraph springApp["spring-mvc-app"]
+        subgraph modelLayer["ModelLayer"]
+            svc[BasketService]
+            model[PositionBasket]
+        end
+
         subgraph ctrlLayer["ControllerLayer"]
-            dispatcher[DispatcherServlet]
             ctrl[BasketController]
+            dispatcher[DispatcherServlet]
         end
 
         subgraph viewLayer["ViewLayer"]
             viewRes[ViewResolver]
             tpl[baskets.html]
         end
-
-        subgraph modelLayer["ModelLayer"]
-            svc[BasketService]
-            model[PositionBasket]
-        end
     end
 
-    db[(PostgreSQL)]
+    browser([Browser])
+
+    db -->|"5. return rows"| svc
+    svc -->|"6. map to Model"| model
+    model -->|"7. return Model"| ctrl
+    ctrl -->|"8. return ModelAndView"| dispatcher
+    dispatcher -->|"9. resolve view"| viewRes
+    viewRes -->|"10. bind Model to HTML"| tpl
+    tpl -->|"11. HTTP 200 full HTML"| browser
 
     browser -->|"1. HTTP GET /baskets"| dispatcher
-    dispatcher -->|"2. route request"| ctrl
+    dispatcher -->|"2. route to handler"| ctrl
     ctrl -->|"3. load baskets"| svc
     svc -->|"4. SQL SELECT"| db
-    svc -->|"5. map rows"| model
-    ctrl -->|"6. pass Model and view"| viewRes
-    viewRes -->|"7. bind Model"| tpl
-    tpl -->|"8. HTTP 200 full HTML"| browser
-    browser -.- note1
+    db -.- note1
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -70,9 +76,9 @@ flowchart TB
     class db database;
     class note1 note;
     style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 ### Legacy AngularJS -- MVW Example
@@ -87,37 +93,42 @@ coupling as screens grew.
 
 ```mermaid
 flowchart TB
-    user([User])
+    api[[Spring REST API]]
     note2@{ shape: tag-rect, label: "2-Way Binding Loop<br/>DOM <-> $scope via Digest<br/>Shared mutable state" }
 
     subgraph ng1["angularjs-app"]
-        subgraph viewLayer["ViewLayer"]
-            dom[ng-controller DOM]
-        end
-
-        subgraph whateverLayer["WhateverLayer"]
-            scope[$scope]
-            digest([Digest Loop])
-            ctrl[BasketCtrl]
-        end
-
         subgraph modelLayer["ModelLayer"]
             httpSvc[$http Service]
             data[BasketData]
         end
+
+        subgraph whateverLayer["WhateverLayer"]
+            ctrl[BasketCtrl]
+            scope[$scope]
+            digest([Digest Loop])
+        end
+
+        subgraph viewLayer["ViewLayer"]
+            dom[ng-controller DOM]
+        end
     end
 
-    api[[Spring REST API]]
+    user([User])
+
+    api -.->|"HTTP 200 JSON"| httpSvc
+    httpSvc -->|"populate model"| data
+    data -->|"provide BasketData"| ctrl
+    ctrl -->|"bind data and handlers"| scope
+    scope -.->|"[2-way down] dirty check"| digest
+    digest -.->|"[2-way down] sync DOM"| dom
+    dom -.->|"render view"| user
 
     user -->|"DOM input or click"| dom
     dom -.->|"[2-way up] write ng-model"| scope
-    scope -.->|"[2-way check] dirty check"| digest
-    digest -.->|"[2-way down] sync DOM"| dom
-    ctrl -->|"bind data and handlers"| scope
+    scope -->|"invoke handler"| ctrl
     ctrl -->|"load baskets"| httpSvc
-    httpSvc -->|"populate data"| data
     httpSvc -.->|"REST GET /api/baskets"| api
-    dom -.- note2
+    digest -.- note2
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -130,9 +141,9 @@ flowchart TB
     class api saas;
     class note2 note;
     style ng1 fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
-    style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style whateverLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style whateverLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 ### Modern Angular -- CBA Example
@@ -154,47 +165,52 @@ tree, while each individual component works like MVVM inside.
 
 ```mermaid
 flowchart TB
-    user([User])
+    api[[Spring REST API]]
     note3a@{ shape: tag-rect, label: "1-Way Default<br/>Data down (signal / input())<br/>Events up (output())" }
     note3b@{ shape: tag-rect, label: "Opt-In 2-Way<br/>model() for form controls<br/>Not default across tree" }
 
     subgraph ngApp["angular-app"]
-        subgraph compTree["ComponentTree"]
-            subgraph parentComp["ParentComponent"]
-                pageHtml[TradePage.html]
-                pageTs[TradePage.ts]
-            end
-
-            subgraph childCompA["ChildComponentA"]
-                listHtml[BasketList.html]
-                listTs[BasketList.ts]
-            end
-
-            subgraph childCompB["ChildComponentB"]
-                tierHtml[TierSelector.html]
-                tierTs[TierSelector.ts]
-            end
-        end
-
         subgraph svcLayer["ServiceLayer"]
             svc[BasketService]
         end
+
+        subgraph compTree["ComponentTree"]
+            subgraph parentComp["ParentComponent"]
+                pageTs[TradePage.ts]
+                pageHtml[TradePage.html]
+            end
+
+            subgraph childCompA["ChildComponentA"]
+                listTs[BasketList.ts]
+                listHtml[BasketList.html]
+            end
+
+            subgraph childCompB["ChildComponentB"]
+                tierTs[TierSelector.ts]
+                tierHtml[TierSelector.html]
+            end
+        end
     end
 
-    api[[Spring REST API]]
+    user([User])
 
-    user -->|"[1-way up] DOM click"| pageHtml
-    pageHtml -->|"[1-way up] call handler"| pageTs
-    pageTs -.->|"[1-way down] bind view"| pageHtml
-    pageTs -.->|"[1-way down] input baskets"| listTs
-    listTs -.->|"[1-way down] bind view"| listHtml
-    pageTs -.->|"[1-way down] input activeTier"| tierTs
-    tierTs -.->|"[1-way down] bind view"| tierHtml
-    tierTs -.->|"[1-way up] output selectTier"| pageTs
-    pageTs -->|"[1-way up] call updateTier"| svc
+    api -.->|"[1-way down] HTTP 200 state"| svc
     svc -.->|"[1-way down] read signal"| pageTs
-    svc -.->|"REST POST /api/orders"| api
-    user -.- note3a
+    pageTs -.->|"[1-way down] bind template"| pageHtml
+    pageHtml -.->|"[1-way down] input baskets"| listTs
+    listTs -.->|"[1-way down] bind view"| listHtml
+    listHtml -.->|"[1-way down] render UI"| user
+    pageHtml -.->|"[1-way down] input activeTier"| tierTs
+    tierTs -.->|"[1-way down] bind view"| tierHtml
+    tierHtml -.->|"[1-way down] render UI"| user
+
+    user -->|"[1-way up] click tier"| tierHtml
+    tierHtml -->|"[1-way up] DOM click"| tierTs
+    tierTs -.->|"[1-way up] output selectTier"| pageHtml
+    pageHtml -->|"[1-way up] call onSelectTier"| pageTs
+    pageTs -->|"[1-way up] call updateTier"| svc
+    svc -.->|"[1-way up] REST POST /api/orders"| api
+    api -.- note3a
     tierTs -.- note3b
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
@@ -208,11 +224,11 @@ flowchart TB
     class api saas;
     class note3a,note3b note;
     style ngApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style svcLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style compTree fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style parentComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style childCompA fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style childCompB fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style svcLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 The table below compares Java Spring MVC, legacy AngularJS, and modern Angular.
