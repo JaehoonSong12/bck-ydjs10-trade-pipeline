@@ -26,15 +26,24 @@ an HTTP request to `DispatcherServlet`, which delegates horizontally through
 one controller and returns rendered HTML to the browser.
 
 ```mermaid
-flowchart LR
+flowchart TB
     browser([Browser])
 
     subgraph springApp["spring-mvc-app"]
-        dispatcher[DispatcherServlet]
-        ctrl[BasketController]
-        svc[BasketService]
-        viewRes[ViewResolver]
-        tpl[baskets.html]
+        subgraph ctrlLayer["ControllerLayer"]
+            dispatcher[DispatcherServlet]
+            ctrl[BasketController]
+        end
+
+        subgraph viewLayer["ViewLayer"]
+            viewRes[ViewResolver]
+            tpl[baskets.html]
+        end
+
+        subgraph modelLayer["ModelLayer"]
+            svc[BasketService]
+            model[PositionBasket]
+        end
     end
 
     db[(PostgreSQL)]
@@ -43,6 +52,7 @@ flowchart LR
     dispatcher -->|route request| ctrl
     ctrl -->|load baskets| svc
     svc -->|SQL SELECT| db
+    svc -->|map rows| model
     ctrl -->|pass Model and view name| viewRes
     viewRes -->|bind Model| tpl
     tpl -->|HTTP 200 HTML| browser
@@ -53,9 +63,12 @@ flowchart LR
     classDef database  fill:#FAF5FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     class browser process;
     class dispatcher,ctrl,svc,viewRes component;
-    class tpl klass;
+    class tpl,model klass;
     class db database;
     style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 ### Legacy AngularJS -- MVW Example
@@ -69,25 +82,32 @@ against the **DOM** (**D**ocument **O**bject **M**odel), which led to tight
 coupling as screens grew.
 
 ```mermaid
-flowchart LR
+flowchart TB
     user([User])
-    api[[Spring REST API]]
 
     subgraph ng1["angularjs-app"]
         dom[ng-controller DOM]
-        scope[$scope]
-        ctrl[BasketCtrl]
-        digest([Digest Loop])
-        httpSvc[$http Service]
+
+        subgraph scopeLayer["ScopeLayer"]
+            scope[$scope]
+            digest([Digest Loop])
+        end
+
+        subgraph ctrlLayer["ControllerLayer"]
+            ctrl[BasketCtrl]
+            httpSvc[$http Service]
+        end
     end
+
+    api[[Spring REST API]]
 
     user -->|DOM input or click| dom
     dom -.->|write via ng-model| scope
+    scope -.->|trigger dirty check| digest
+    digest -.->|sync template bindings| dom
     ctrl -->|attach data and handlers| scope
     ctrl -->|call loadBaskets| httpSvc
     httpSvc -.->|REST GET /api/baskets| api
-    scope -.->|trigger dirty check| digest
-    digest -.->|sync template bindings| dom
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -98,6 +118,8 @@ flowchart LR
     class dom,scope klass;
     class api saas;
     style ng1 fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style scopeLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 ### Modern Angular -- CBA Example
@@ -120,38 +142,39 @@ tree, while each individual component works like MVVM inside.
 ```mermaid
 flowchart TB
     user([User])
-    api[[Spring REST API]]
 
     subgraph ngApp["angular-app"]
-        svc[BasketService]
-
         subgraph rootComp["TradePage"]
-            pageTs[TradePage.ts]
             pageHtml[TradePage.html]
+            pageTs[TradePage.ts]
         end
 
         subgraph listComp["BasketList"]
-            listTs[BasketList.ts]
             listHtml[BasketList.html]
+            listTs[BasketList.ts]
         end
 
         subgraph tierComp["TierSelector"]
-            tierTs[TierSelector.ts]
             tierHtml[TierSelector.html]
+            tierTs[TierSelector.ts]
         end
+
+        svc[BasketService]
     end
+
+    api[[Spring REST API]]
 
     user -->|DOM click| tierHtml
     tierHtml -->|invoke handler| tierTs
     tierTs -.->|output selectTier| pageTs
-    pageTs -->|call updateTier| svc
-    svc -.->|REST POST /api/orders| api
-    svc -.->|expose signal state| pageTs
     pageTs -.->|bind template| pageHtml
     pageTs -.->|input baskets| listTs
     listTs -.->|bind template| listHtml
     pageTs -.->|input activeTier| tierTs
     tierTs -.->|bind template| tierHtml
+    pageTs -->|call updateTier| svc
+    svc -.->|expose signal state| pageTs
+    svc -.->|REST POST /api/orders| api
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
