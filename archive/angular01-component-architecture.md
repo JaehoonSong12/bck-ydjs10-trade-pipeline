@@ -17,9 +17,9 @@ depends on the framework generation because server-side MVC, legacy AngularJS
 (v1.x), and modern Angular (v2+) organize application layers differently. Each
 model is illustrated below using the same `PositionBasket` screen. All three
 diagrams place the server or data source at the top and the user or browser at
-the bottom so data flows downward and requests or events flow upward. In the
-client-side diagrams, blue edges trace downward data flow and orange edges
-trace upward actions or bindings.
+the bottom so data flows downward and requests or events flow upward. Plain
+default edges trace 1-way unidirectional loops, while paired blue (downward)
+and orange (upward) edges highlight 2-way binding paths.
 
 ### Java Spring MVC -- MVC Example
 
@@ -98,7 +98,7 @@ coupling as screens grew.
 ```mermaid
 flowchart TB
     api[[Spring REST API]]
-    note2@{ shape: tag-rect, label: "2-Way (DOM <-> $scope)<br/>Orange 1-5 (User -> API)<br/>Blue 1-7 (API -> User)" }
+    note2@{ shape: tag-rect, label: "2-Way Binding<br/>Orange 1-2 (User -> $scope)<br/>Blue 1-3 ($scope -> User)" }
 
     subgraph ng1["angularjs-app"]
         subgraph modelLayer["ModelLayer"]
@@ -119,23 +119,23 @@ flowchart TB
 
     user([User])
 
-    api -.->|"1. HTTP 200 JSON"| httpSvc
-    httpSvc -->|"2. populate model"| data
-    data -->|"3. provide BasketData"| ctrl
-    ctrl -->|"4. bind data and handlers"| scope
-    scope -.->|"5. dirty check"| digest
-    digest -.->|"6. sync DOM"| dom
-    dom -.->|"7. render view"| user
+    api -.->|"4. HTTP 200 JSON"| httpSvc
+    httpSvc -->|"5. populate model"| data
+    data -->|"6. provide BasketData"| ctrl
+    ctrl -->|"7. bind data and handlers"| scope
+    scope -.->|"1. dirty check"| digest
+    digest -.->|"2. sync DOM"| dom
+    dom -.->|"3. render view"| user
 
     user -->|"1. DOM input or click"| dom
     dom -.->|"2. write ng-model"| scope
-    scope -->|"3. invoke handler"| ctrl
-    ctrl -->|"4. load baskets"| httpSvc
-    httpSvc -.->|"5. REST GET /api/baskets"| api
+    scope -->|"1. invoke handler"| ctrl
+    ctrl -->|"2. load baskets"| httpSvc
+    httpSvc -.->|"3. REST GET /api/baskets"| api
     digest -.- note2
 
-    linkStyle 0,1,2,3,4,5,6 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
-    linkStyle 7,8,9,10,11 stroke:#EA580C,color:#C2410C,stroke-width:2px
+    linkStyle 4,5,6 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
+    linkStyle 7,8 stroke:#EA580C,color:#C2410C,stroke-width:2px
     linkStyle 12 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
@@ -174,8 +174,8 @@ tree, while each individual component works like MVVM inside.
 ```mermaid
 flowchart TB
     api[[Spring REST API]]
-    note3a@{ shape: tag-rect, label: "1-Way Default Flow<br/>Blue 1-6 (data down)<br/>Orange 1-6 (events up)" }
-    note3b@{ shape: tag-rect, label: "Opt-In 2-Way<br/>model() for form controls<br/>Not default across tree" }
+    note3a@{ shape: tag-rect, label: "1-Way Default (1-12)<br/>Plain loop across tree<br/>Data down, events up" }
+    note3b@{ shape: tag-rect, label: "2-Way Opt-In model()<br/>Blue 1-3 (Parent down)<br/>Orange 1-3 (User up)" }
 
     subgraph ngApp["angular-app"]
         subgraph svcLayer["ServiceLayer"]
@@ -202,28 +202,31 @@ flowchart TB
 
     user([User])
 
-    api -.->|"1. HTTP 200 state"| svc
-    svc -.->|"2. read signal"| pageTs
-    pageTs -.->|"3. bind template"| pageHtml
-    pageHtml -.->|"4a. input baskets"| listTs
-    listTs -.->|"5a. bind view"| listHtml
-    listHtml -.->|"6a. render UI"| user
-    pageHtml -.->|"4b. input activeTier"| tierTs
-    tierTs -.->|"5b. bind view"| tierHtml
-    tierHtml -.->|"6b. render UI"| user
+    api -.->|"7. HTTP 200 state"| svc
+    svc -.->|"8. read signal"| pageTs
+    pageTs -.->|"9. bind template"| pageHtml
+    pageHtml -.->|"10. input baskets"| listTs
+    listTs -.->|"11. bind view"| listHtml
+    listHtml -.->|"12. render UI"| user
+    pageHtml -.->|"1. model() down"| tierTs
+    tierTs -.->|"2. bind control"| tierHtml
+    tierHtml -.->|"3. render control"| user
 
-    user -->|"1. click tier"| tierHtml
-    tierHtml -->|"2. DOM click"| tierTs
-    tierTs -.->|"3. output selectTier"| pageHtml
-    pageHtml -->|"4. call onSelectTier"| pageTs
-    pageTs -->|"5. call updateTier"| svc
+    user -->|"1. click basket"| listHtml
+    listHtml -->|"2. DOM click"| listTs
+    listTs -.->|"3. output selectBasket"| pageHtml
+    pageHtml -->|"4. call onSelect"| pageTs
+    pageTs -->|"5. call selectBasket"| svc
     svc -.->|"6. REST POST /api/orders"| api
+    user -->|"1. edit control"| tierHtml
+    tierHtml -->|"2. write model()"| tierTs
+    tierTs -.->|"3. model() up"| pageHtml
     api -.- note3a
     tierTs -.- note3b
 
-    linkStyle 0,1,2,3,4,5,6,7,8 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
-    linkStyle 9,10,11,12,13,14 stroke:#EA580C,color:#C2410C,stroke-width:2px
-    linkStyle 15,16 stroke:#CA8A04,stroke-width:1px
+    linkStyle 6,7,8 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
+    linkStyle 15,16,17 stroke:#EA580C,color:#C2410C,stroke-width:2px
+    linkStyle 18,19 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
