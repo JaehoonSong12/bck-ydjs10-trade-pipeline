@@ -86,16 +86,19 @@ flowchart TB
     user([User])
 
     subgraph ng1["angularjs-app"]
-        dom[ng-controller DOM]
-
-        subgraph scopeLayer["ScopeLayer"]
-            scope[$scope]
-            digest([Digest Loop])
+        subgraph viewLayer["ViewLayer"]
+            dom[ng-controller DOM]
         end
 
-        subgraph ctrlLayer["ControllerLayer"]
+        subgraph whateverLayer["WhateverLayer"]
+            scope[$scope]
+            digest([Digest Loop])
             ctrl[BasketCtrl]
+        end
+
+        subgraph modelLayer["ModelLayer"]
             httpSvc[$http Service]
+            data[BasketData]
         end
     end
 
@@ -105,8 +108,9 @@ flowchart TB
     dom -.->|write via ng-model| scope
     scope -.->|trigger dirty check| digest
     digest -.->|sync template bindings| dom
-    ctrl -->|attach data and handlers| scope
-    ctrl -->|call loadBaskets| httpSvc
+    ctrl -->|bind data and handlers| scope
+    ctrl -->|load baskets| httpSvc
+    httpSvc -->|populate data| data
     httpSvc -.->|REST GET /api/baskets| api
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
@@ -115,11 +119,12 @@ flowchart TB
     classDef saas      fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#111;
     class user,digest process;
     class ctrl,httpSvc component;
-    class dom,scope klass;
+    class dom,scope,data klass;
     class api saas;
     style ng1 fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
-    style scopeLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style whateverLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 ### Modern Angular -- CBA Example
@@ -144,36 +149,40 @@ flowchart TB
     user([User])
 
     subgraph ngApp["angular-app"]
-        subgraph rootComp["TradePage"]
-            pageHtml[TradePage.html]
-            pageTs[TradePage.ts]
+        subgraph compTree["ComponentTree"]
+            subgraph parentComp["ParentComponent"]
+                pageHtml[TradePage.html]
+                pageTs[TradePage.ts]
+            end
+
+            subgraph childCompA["ChildComponentA"]
+                listHtml[BasketList.html]
+                listTs[BasketList.ts]
+            end
+
+            subgraph childCompB["ChildComponentB"]
+                tierHtml[TierSelector.html]
+                tierTs[TierSelector.ts]
+            end
         end
 
-        subgraph listComp["BasketList"]
-            listHtml[BasketList.html]
-            listTs[BasketList.ts]
+        subgraph svcLayer["ServiceLayer"]
+            svc[BasketService]
         end
-
-        subgraph tierComp["TierSelector"]
-            tierHtml[TierSelector.html]
-            tierTs[TierSelector.ts]
-        end
-
-        svc[BasketService]
     end
 
     api[[Spring REST API]]
 
-    user -->|DOM click| tierHtml
-    tierHtml -->|invoke handler| tierTs
-    tierTs -.->|output selectTier| pageTs
-    pageTs -.->|bind template| pageHtml
+    user -->|DOM interaction| pageHtml
+    pageHtml -->|invoke handler| pageTs
+    pageTs -.->|bind view| pageHtml
     pageTs -.->|input baskets| listTs
-    listTs -.->|bind template| listHtml
+    listTs -.->|bind view| listHtml
     pageTs -.->|input activeTier| tierTs
-    tierTs -.->|bind template| tierHtml
+    tierTs -.->|bind view| tierHtml
+    tierTs -.->|output selectTier| pageTs
     pageTs -->|call updateTier| svc
-    svc -.->|expose signal state| pageTs
+    svc -.->|expose signal| pageTs
     svc -.->|REST POST /api/orders| api
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
@@ -185,9 +194,11 @@ flowchart TB
     class pageTs,pageHtml,listTs,listHtml,tierTs,tierHtml klass;
     class api saas;
     style ngApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
-    style rootComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style listComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style tierComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style compTree fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style parentComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style childCompA fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style childCompB fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style svcLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 The table below compares Java Spring MVC, legacy AngularJS, and modern Angular.
