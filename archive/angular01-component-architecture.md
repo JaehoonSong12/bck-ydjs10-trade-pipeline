@@ -32,14 +32,16 @@ the browser.
 ```mermaid
 flowchart TB
     subgraph springApp["spring-mvc-app"]
-        subgraph modelLayer["ModelLayer"]
-            svc[BasketService]
-            model[PositionBasket]
-        end
+        subgraph mvBand[" "]
+            subgraph modelLayer["ModelLayer"]
+                svc[BasketService]
+                model[PositionBasket]
+            end
 
-        subgraph viewLayer["ViewLayer"]
-            viewRes[ViewResolver]
-            tpl[baskets.html]
+            subgraph viewLayer["ViewLayer"]
+                viewRes[ViewResolver]
+                tpl[baskets.html]
+            end
         end
 
         subgraph ctrlLayer["ControllerLayer"]
@@ -75,6 +77,7 @@ flowchart TB
     class dispatcher,ctrl,svc,viewRes component;
     class tpl,model klass;
     class db database;
+    style mvBand fill:transparent,stroke:none,stroke-width:0px
     style ioBand fill:transparent,stroke:none,stroke-width:0px
     style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
