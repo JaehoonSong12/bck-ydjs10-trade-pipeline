@@ -48,14 +48,14 @@ flowchart TB
 
     db[(PostgreSQL)]
 
-    browser -->|HTTP GET /baskets| dispatcher
-    dispatcher -->|route request| ctrl
-    ctrl -->|load baskets| svc
-    svc -->|SQL SELECT| db
-    svc -->|map rows| model
-    ctrl -->|pass Model and view name| viewRes
-    viewRes -->|bind Model| tpl
-    tpl -->|HTTP 200 HTML| browser
+    browser -->|"1. HTTP GET /baskets"| dispatcher
+    dispatcher -->|"2. route request"| ctrl
+    ctrl -->|"3. load baskets"| svc
+    svc -->|"4. SQL SELECT"| db
+    svc -->|"5. map rows"| model
+    ctrl -->|"6. pass Model and view"| viewRes
+    viewRes -->|"7. bind Model"| tpl
+    tpl -->|"8. HTTP 200 full HTML"| browser
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -70,6 +70,11 @@ flowchart TB
     style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
+
+> [!NOTE]
+> **Flow summary (1-way server round trip).** Data moves one way from server
+> `ModelLayer` into `ViewLayer` HTML on each request. No live client binding
+> exists, so every state change triggers a new HTTP round trip (steps 1 to 8).
 
 ### Legacy AngularJS -- MVW Example
 
@@ -104,14 +109,14 @@ flowchart TB
 
     api[[Spring REST API]]
 
-    user -->|DOM input or click| dom
-    dom -.->|write via ng-model| scope
-    scope -.->|trigger dirty check| digest
-    digest -.->|sync template bindings| dom
-    ctrl -->|bind data and handlers| scope
-    ctrl -->|load baskets| httpSvc
-    httpSvc -->|populate data| data
-    httpSvc -.->|REST GET /api/baskets| api
+    user -->|"DOM input or click"| dom
+    dom -.->|"[2-way up] write ng-model"| scope
+    scope -.->|"[2-way check] dirty check"| digest
+    digest -.->|"[2-way down] sync DOM"| dom
+    ctrl -->|"bind data and handlers"| scope
+    ctrl -->|"load baskets"| httpSvc
+    httpSvc -->|"populate data"| data
+    httpSvc -.->|"REST GET /api/baskets"| api
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -126,6 +131,12 @@ flowchart TB
     style whateverLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
+
+> [!NOTE]
+> **Flow summary (2-way binding loop).** `ViewLayer` edits mutate `$scope`
+> directly via `ng-model` (`[2-way up]`), and `Digest Loop` writes `$scope`
+> changes back into `ViewLayer` (`[2-way down]`). Because mutations travel in
+> both directions on shared `$scope`, tracing state owners gets harder at scale.
 
 ### Modern Angular -- CBA Example
 
@@ -173,17 +184,17 @@ flowchart TB
 
     api[[Spring REST API]]
 
-    user -->|DOM interaction| pageHtml
-    pageHtml -->|invoke handler| pageTs
-    pageTs -.->|bind view| pageHtml
-    pageTs -.->|input baskets| listTs
-    listTs -.->|bind view| listHtml
-    pageTs -.->|input activeTier| tierTs
-    tierTs -.->|bind view| tierHtml
-    tierTs -.->|output selectTier| pageTs
-    pageTs -->|call updateTier| svc
-    svc -.->|expose signal| pageTs
-    svc -.->|REST POST /api/orders| api
+    user -->|"[1-way up] DOM click"| pageHtml
+    pageHtml -->|"[1-way up] call handler"| pageTs
+    pageTs -.->|"[1-way down] bind view"| pageHtml
+    pageTs -.->|"[1-way down] input baskets"| listTs
+    listTs -.->|"[1-way down] bind view"| listHtml
+    pageTs -.->|"[1-way down] input activeTier"| tierTs
+    tierTs -.->|"[1-way down] bind view"| tierHtml
+    tierTs -.->|"[1-way up] output selectTier"| pageTs
+    pageTs -->|"[1-way up] call updateTier"| svc
+    svc -.->|"[1-way down] read signal"| pageTs
+    svc -.->|"REST POST /api/orders"| api
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -200,6 +211,13 @@ flowchart TB
     style childCompB fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style svcLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
+
+> [!NOTE]
+> **Flow summary (1-way data down and events up).** State flows strictly one
+> way downward (`ServiceLayer` -> `ParentComponent` -> child `input()` ->
+> `.html`), while user actions travel one way upward (`.html` -> child
+> `output()` -> `ParentComponent` -> `ServiceLayer`). Two-way binding via
+> `model()` is opt-in only for custom form controls.
 
 The table below compares Java Spring MVC, legacy AngularJS, and modern Angular.
 
