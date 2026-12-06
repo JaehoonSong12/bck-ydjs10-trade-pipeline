@@ -33,7 +33,6 @@ the browser.
 ```mermaid
 flowchart TB
     db[(PostgreSQL)]
-    note1@{ shape: tag-rect, label: "1-Way Round Trip (1-11)<br/>Single HTTP request cycle<br/>No client binding" }
 
     subgraph springApp["spring-mvc-app"]
         subgraph modelLayer["ModelLayer"]
@@ -66,20 +65,15 @@ flowchart TB
     dispatcher -->|"2. route to handler"| ctrl
     ctrl -->|"3. load baskets"| svc
     svc -->|"4. SQL SELECT"| db
-    db -.- note1
-
-    linkStyle 11 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef database  fill:#FAF5FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    classDef note      fill:#FEF9C3,stroke:#CA8A04,stroke-width:1px,color:#111;
     class browser process;
     class dispatcher,ctrl,svc,viewRes component;
     class tpl,model klass;
     class db database;
-    class note1 note;
     style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -106,7 +100,6 @@ coupled pieces.
 ```mermaid
 flowchart TB
     api[[Spring REST API]]
-    note2@{ shape: tag-rect, label: "2-Way Binding (1-5)<br/>Blue 1-3 ($scope down)<br/>Orange 4-5 (User up)" }
 
     subgraph ng1["angularjs-app"]
         subgraph modelLayer["ModelLayer"]
@@ -140,22 +133,18 @@ flowchart TB
     scope -->|"1. invoke handler"| ctrl
     ctrl -->|"2. load baskets"| httpSvc
     httpSvc -.->|"3. REST GET /api/baskets"| api
-    digest -.- note2
 
     linkStyle 4,5,6 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
     linkStyle 7,8 stroke:#EA580C,color:#C2410C,stroke-width:2px
-    linkStyle 12 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef saas      fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#111;
-    classDef note      fill:#FEF9C3,stroke:#CA8A04,stroke-width:1px,color:#111;
     class user,digest process;
     class ctrl,httpSvc component;
     class dom,scope,data klass;
     class api saas;
-    class note2 note;
     style ng1 fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style whateverLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -206,8 +195,6 @@ turning the rest of the tree two-way.
 ```mermaid
 flowchart TB
     api[[Spring REST API]]
-    note3a@{ shape: tag-rect, label: "1-Way Default (1-12)<br/>Plain loop across tree<br/>Data down, events up" }
-    note3b@{ shape: tag-rect, label: "2-Way model() (1-6)<br/>Blue 1-3 (Parent down)<br/>Orange 4-6 (User up)" }
 
     subgraph ngApp["angular-app"]
         subgraph svcLayer["ServiceLayer"]
@@ -253,23 +240,18 @@ flowchart TB
     user -->|"4. edit control"| tierHtml
     tierHtml -->|"5. write model()"| tierTs
     tierTs -.->|"6. model() up"| pageHtml
-    api -.- note3a
-    tierTs -.- note3b
 
     linkStyle 6,7,8 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
     linkStyle 15,16,17 stroke:#EA580C,color:#C2410C,stroke-width:2px
-    linkStyle 18,19 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef saas      fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#111;
-    classDef note      fill:#FEF9C3,stroke:#CA8A04,stroke-width:1px,color:#111;
     class user process;
     class svc component;
     class pageTs,pageHtml,listTs,listHtml,tierTs,tierHtml klass;
     class api saas;
-    class note3a,note3b note;
     style ngApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style svcLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style compTree fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
