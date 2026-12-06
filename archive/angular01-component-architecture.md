@@ -28,6 +28,7 @@ one controller and returns rendered HTML to the browser.
 ```mermaid
 flowchart TB
     browser([Browser])
+    note1@{ shape: tag-rect, label: "1-Way Round Trip (1-8)<br/>Model -> HTML per request<br/>No client binding" }
 
     subgraph springApp["spring-mvc-app"]
         subgraph ctrlLayer["ControllerLayer"]
@@ -56,25 +57,23 @@ flowchart TB
     ctrl -->|"6. pass Model and view"| viewRes
     viewRes -->|"7. bind Model"| tpl
     tpl -->|"8. HTTP 200 full HTML"| browser
+    browser -.- note1
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef database  fill:#FAF5FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef note      fill:#FEF9C3,stroke:#CA8A04,stroke-width:1px,color:#111;
     class browser process;
     class dispatcher,ctrl,svc,viewRes component;
     class tpl,model klass;
     class db database;
+    class note1 note;
     style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
-
-> [!NOTE]
-> **Flow summary (1-way server round trip).** Data moves one way from server
-> `ModelLayer` into `ViewLayer` HTML on each request. No live client binding
-> exists, so every state change triggers a new HTTP round trip (steps 1 to 8).
 
 ### Legacy AngularJS -- MVW Example
 
@@ -89,6 +88,7 @@ coupling as screens grew.
 ```mermaid
 flowchart TB
     user([User])
+    note2@{ shape: tag-rect, label: "2-Way Binding Loop<br/>DOM <-> $scope via Digest<br/>Shared mutable state" }
 
     subgraph ng1["angularjs-app"]
         subgraph viewLayer["ViewLayer"]
@@ -117,26 +117,23 @@ flowchart TB
     ctrl -->|"load baskets"| httpSvc
     httpSvc -->|"populate data"| data
     httpSvc -.->|"REST GET /api/baskets"| api
+    dom -.- note2
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef saas      fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#111;
+    classDef note      fill:#FEF9C3,stroke:#CA8A04,stroke-width:1px,color:#111;
     class user,digest process;
     class ctrl,httpSvc component;
     class dom,scope,data klass;
     class api saas;
+    class note2 note;
     style ng1 fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style whateverLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
-
-> [!NOTE]
-> **Flow summary (2-way binding loop).** `ViewLayer` edits mutate `$scope`
-> directly via `ng-model` (`[2-way up]`), and `Digest Loop` writes `$scope`
-> changes back into `ViewLayer` (`[2-way down]`). Because mutations travel in
-> both directions on shared `$scope`, tracing state owners gets harder at scale.
 
 ### Modern Angular -- CBA Example
 
@@ -158,6 +155,8 @@ tree, while each individual component works like MVVM inside.
 ```mermaid
 flowchart TB
     user([User])
+    note3a@{ shape: tag-rect, label: "1-Way Default<br/>Data down (signal / input())<br/>Events up (output())" }
+    note3b@{ shape: tag-rect, label: "Opt-In 2-Way<br/>model() for form controls<br/>Not default across tree" }
 
     subgraph ngApp["angular-app"]
         subgraph compTree["ComponentTree"]
@@ -195,15 +194,19 @@ flowchart TB
     pageTs -->|"[1-way up] call updateTier"| svc
     svc -.->|"[1-way down] read signal"| pageTs
     svc -.->|"REST POST /api/orders"| api
+    user -.- note3a
+    tierTs -.- note3b
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef saas      fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#111;
+    classDef note      fill:#FEF9C3,stroke:#CA8A04,stroke-width:1px,color:#111;
     class user process;
     class svc component;
     class pageTs,pageHtml,listTs,listHtml,tierTs,tierHtml klass;
     class api saas;
+    class note3a,note3b note;
     style ngApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style compTree fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style parentComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -211,13 +214,6 @@ flowchart TB
     style childCompB fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style svcLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
-
-> [!NOTE]
-> **Flow summary (1-way data down and events up).** State flows strictly one
-> way downward (`ServiceLayer` -> `ParentComponent` -> child `input()` ->
-> `.html`), while user actions travel one way upward (`.html` -> child
-> `output()` -> `ParentComponent` -> `ServiceLayer`). Two-way binding via
-> `model()` is opt-in only for custom form controls.
 
 The table below compares Java Spring MVC, legacy AngularJS, and modern Angular.
 
