@@ -33,14 +33,14 @@ the browser.
 flowchart TB
     subgraph springApp["spring-mvc-app"]
         subgraph mvBand[" "]
-            subgraph modelLayer["ModelLayer"]
-                svc[BasketService]
-                model[PositionBasket]
-            end
-
             subgraph viewLayer["ViewLayer"]
                 viewRes[ViewResolver]
                 tpl[baskets.html]
+            end
+
+            subgraph modelLayer["ModelLayer"]
+                svc[BasketService]
+                model[PositionBasket]
             end
         end
 
@@ -51,8 +51,8 @@ flowchart TB
     end
 
     subgraph ioBand[" "]
-        db[(PostgreSQL)]
         browser([Browser])
+        db[(PostgreSQL)]
     end
 
     svc -->|"4. SQL SELECT"| db
