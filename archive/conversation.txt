@@ -1,0 +1,338 @@
+
+
+
+
+
+
+
+The architectural shift away from MVP was fundamentally driven by a change in how UI frameworks handle state. MVP was built for imperative UIs, and it fractured into different patterns when frameworks shifted to reactive and declarative UIs.
+
+Here is the logical progression of how and why that transition happened.
+
+1. The Bottleneck of MVP: Imperative UI
+In MVP, the UI components (the View) were "dumb." They could not detect data changes on their own. To update the screen, the Presenter had to hold a direct reference to a View interface and imperatively command it to change, step by step.
+
+The Flow: User clicks button -> View notifies Presenter -> Presenter processes logic -> Presenter calls view.showLoading(true) -> Presenter calls view.updateData(data) -> Presenter calls view.showLoading(false).
+
+The Problem: This required massive amounts of boilerplate. Every single UI state required a manually written method in an interface (a "Contract") linking the View and the Presenter.
+
+2. The Catalyst: System-Level Observers (Data Binding)
+The death of MVP began when UI frameworks (like WPF in .NET and Data Binding in Android) introduced system-level implementation of the Observer pattern. The View was upgraded from "dumb" to "smart"—it could now listen to data streams and update itself automatically.
+
+Because the View could now update itself, the Presenter no longer needed to command it. This led to the first major successor of MVP:
+
+3. Successor 1: MVVM (Model-View-ViewModel)
+When a framework supports two-way data binding, MVP transitions directly into MVVM.
+
+The Change: The Presenter drops its reference to the View entirely. It is renamed a "ViewModel."
+
+The Flow: The ViewModel simply exposes observable streams of data (like LiveData in Android or INotifyPropertyChanged in C#). The View binds to these streams. When the ViewModel updates the data, the View automatically reacts and repaints.
+
+The Result: The manual interfaces and boilerplate contracts of MVP are completely eliminated.
+
+4. Successor 2: Flux, Redux, and MVI (Unidirectional Data Flow)
+While MVVM solved the boilerplate problem, two-way data binding introduced new bugs—changes to the UI could mutate the state, and changes to the state could mutate the UI, leading to infinite loops and race conditions.
+
+Modern declarative frameworks (React, Angular, Jetpack Compose, SwiftUI) solved this by completely decoupling state from the UI components.
+
+The Change: The UI is now treated as a pure function of state (UI = f(state)). There is no Presenter and no ViewModel.
+
+The Flow: There is a single, immutable State object. When a user interacts with the View, it dispatches an Intent or Action. A reducer processes that action, creates a brand-new State object, and the View simply re-renders to match the new State.
+
+The Result: Data flows in strictly one direction (Action -> State -> View).
+
+Summary
+MVP did not universally transform into MVVM. Instead, the industry abandoned MVP's imperative "command" structure entirely. If an ecosystem adopted data-binding to sync the UI with state, it moved to MVVM (C#, Android). If it adopted functional, declarative rendering, it moved to Flux, Redux, or MVI (React, Angular, modern Mobile).
+
+
+
+
+so there is no more MVP heavy library/framework lately anymore?
+
+In mainstream web and mobile development, dedicated MVP frameworks have largely vanished. However, the MVP pattern—and specifically the role of the "Presenter"—has not disappeared entirely. Instead of being the default framework standard, it has survived as a structural choice in specific architectural niches where extreme decoupling is required.
+
+VIPER Architecture (iOS / Swift)
+In the iOS ecosystem, MVP evolved into VIPER (View, Interactor, Presenter, Entity, Router). While SwiftUI and MVVM are the defaults for new iOS apps today, VIPER remains actively used in massive enterprise iOS applications (like Uber or Pinterest) where teams need strict separation of concerns.
+
+In VIPER, the Presenter is the central nervous system of a screen. It receives user inputs from the View, fetches data from the Interactor, formats that data, and commands the View to display it.
+
+It is essentially MVP on steroids, built to prevent the infamous "Massive View Controller" problem in Apple's ecosystem.
+
+Clean Architecture (Language-Agnostic)
+Robert C. Martin’s Clean Architecture, which is still widely implemented in enterprise Java, C#, and Go backends, explicitly relies on the Presenter pattern at its outer boundaries.
+
+When a "Use Case" (business logic) finishes executing, it hands raw data to a Presenter.
+
+The Presenter's sole job is to take that raw business data and format it into a "ViewModel" (pure strings, booleans, and formatted dates) that the outer UI or delivery mechanism can blindly render.
+
+Game Development (Unity / C#)
+In game development, UI is often rendered in real-time alongside the game loop. The heavy, automated two-way data binding used in MVVM (like WPF) can introduce unpredictable performance overhead or race conditions that disrupt frame rates.
+
+Many Unity UI architectures prefer the Passive View variant of MVP.
+
+A Presenter script listens to game state changes and manually pushes specific UI updates to the screen. This gives developers precise, imperative control over exactly when and how the UI updates during a rendering frame, which is critical in gaming.
+
+Server-Driven UI & Thick Clients (Vaadin / Java)
+In the enterprise Java world, frameworks like Vaadin allow developers to build web applications entirely in Java, without writing JavaScript.
+
+Because the UI state is managed on the server and synced to the browser, developers often use MVP to structure their Java code.
+
+The View defines the layout (buttons, grids), and the Presenter handles the button clicks, talks to the database, and tells the View how to change.
+
+While you won't find a hyped, modern JavaScript library built around MVP, the pattern remains a functional tool for highly complex, decoupled, or performance-sensitive systems where automated reactive data-binding is either unavailable or undesirable.
+
+
+
+
+
+
+Flux, Redux, or MVI (React, Angular, modern Mobile).? I heard that React, Angular are component based?
+
+You are 100% correct. React and Angular are fundamentally component-based frameworks.
+
+The confusion comes from mixing up two different types of architecture that work together: UI Architecture (how you draw the screen) and State Management Architecture (how you manage the data).
+
+Here is how they fit together.
+
+1. The UI Architecture: Components
+In the past, we built screens by writing one giant HTML file and one giant JavaScript file to control it.
+
+React and Angular changed this by introducing Components. A component is a self-contained, reusable building block that has its own UI and its own local logic.
+
+A Button is a component.
+
+A Navbar is a component.
+
+The ProfileScreen is a component made up of smaller components.
+
+When you assemble an app, you are essentially stacking components inside each other to create a "Component Tree."
+
+2. The Problem: Sharing Data (The Component Nightmare)
+Component-based UI is fantastic for drawing screens, but it creates a massive headache for data management.
+
+Imagine a Shopping Cart App:
+
+You have a ProductList component on the left side of the screen.
+
+You have a CartIcon component in the top-right corner.
+
+If a user clicks "Add to Cart" inside the ProductList, how does the CartIcon know to update its number from 0 to 1? Because components are isolated, they cannot easily talk to each other.
+
+In early React and Angular, developers had to pass data all the way up the component tree to a shared parent, and then pass it all the way back down to the target component. This is called "prop drilling," and in a large app, it becomes an unmaintainable nightmare.
+
+3. The State Management Architecture: Flux, Redux, and MVI
+To solve the component data nightmare, developers realized they needed to pull the data out of the UI components entirely. This is where Flux, Redux, and MVI come in.
+
+These are State Management Architectures that sit on top of your component-based UI.
+
+Instead of passing data between components, you create one giant, global "Store" (a central database for your app's data).
+
+Redux / Flux: When a user clicks "Add to Cart" inside the ProductList component, the component doesn't try to talk to the CartIcon. Instead, it fires an Action to the global Store. The Store updates the cart total. The CartIcon component, which is "listening" to the Store, instantly sees the new total and re-renders itself.
+
+MVI (Model-View-Intent): This is the exact same philosophy applied to mobile development (like Android's Jetpack Compose or iOS). The User's "Intent" updates the "Model" (the global state), and the "View" (the component) just renders whatever the Model says.
+
+Angular's Unique Position
+Angular is an interesting hybrid.
+
+At the local level, an individual Angular component actually uses MVVM. The .ts file acts as a ViewModel, and the .html file is the View, connected by two-way data binding.
+
+However, when an Angular app gets large and you need to share data across dozens of components, the local MVVM pattern breaks down. At that point, Angular developers install libraries like NgRx, which is literally just a clone of Redux built specifically for Angular.
+
+Summary
+React and Angular are component-based. Components are the bricks you use to build the house. Flux, Redux, and MVI are the plumbing you install inside the walls so that water (data) flows predictably to every room (component) without making a mess.
+
+
+
+
+
+
+
+
+Ok then wanna clarify, mvc was replaced by MVP? Then next successors are derived braches from mvp..?
+
+
+Not exactly. MVC is the grandfather of almost every UI pattern, and it was never fully replaced. Instead, the UI world split into front-end and back-end, and the architectures evolved differently for each.
+
+Here is the actual "family tree" of how these architectures evolved and derived from one another.
+
+1. The Grandfather: MVC (Model-View-Controller)
+Invented in the 1970s, MVC was the original way to separate data (Model), screen (View), and logic (Controller).
+
+Where it lives today: MVC is still the absolute king of Backend Web Development. Frameworks like Ruby on Rails, Django, Java Spring MVC, and ASP.NET MVC still use classic MVC today. The server acts as the Controller, the database is the Model, and the HTML sent to the browser is the View.
+
+The problem: When developers tried to use MVC for complex, highly interactive desktop and mobile apps, the View and Controller became hopelessly tangled together, making the code impossible to test.
+
+2. The Frontend Branch: MVP (Derived from MVC)
+In the 1990s, developers tweaked MVC specifically to fix the UI testing problem on desktop computers. They dropped the "Controller" and created the "Presenter."
+
+The goal: To make the View completely "dumb" (a concept called Passive View) so developers could run automated tests on the Presenter without needing a physical screen attached.
+
+The relationship: MVP didn't replace MVC globally; it just became the preferred variation of MVC for frontend desktop and mobile apps (like Android and Windows Forms).
+
+3. The Direct Successor: MVVM (Derived from MVP)
+In 2005, Microsoft invented MVVM specifically for Windows Presentation Foundation (WPF). MVVM is a direct, evolutionary upgrade to MVP.
+
+The evolution: Microsoft realized that if the UI framework could automatically bind data to the screen (Two-Way Data Binding), the Presenter didn't need to manually command the View anymore.
+
+The relationship: They took MVP, deleted the manual commands from the Presenter, and renamed it the "ViewModel." Therefore, MVVM is a direct descendant of MVP.
+
+4. The Rebellion: Flux / Redux / MVI (A Rejection of the MV Family)*
+As web apps became incredibly complex (think Facebook in 2014), the entire MV* family (MVC, MVP, and MVVM) started breaking down. Two-way data binding in MVVM caused cascading updates where one change would trigger another, leading to infinite loops and unpredictable bugs.
+
+The evolution: Facebook invented Flux (which led to Redux, and eventually MVI on mobile) by completely abandoning the MVC/MVP/MVVM philosophy.
+
+The relationship: These are not derived from MVP. They are a rejection of it. Instead of having a Presenter or ViewModel sitting in the middle of a specific screen, they introduced Unidirectional Data Flow. Data lives in one global state, components dispatch actions to change that state, and the UI simply redrawns itself from top to bottom.
+
+The Timeline Summary
+MVC started it all. (Still rules the backend).
+
+MVP branched off MVC to make frontend UI testing easier.
+
+MVVM evolved directly from MVP to take advantage of automated data-binding.
+
+Flux/Redux/MVI threw away the entire MV* family tree to solve the massive data problems of modern, component-based apps like React.
+
+
+
+
+
+
+
+
+You said angular adopted multiple designs like hybrid of mvvm / mvi
+
+
+
+Can I get iconic and unitifed library or framework representative examples for each design pattern? Like king of each
+
+If you are looking for the absolute "Kings" of each architectural pattern, here are the most iconic, industry-defining frameworks and libraries that championed them.
+
+1. MVVM (Model-View-ViewModel)
+MVVM is the king of Two-Way Data Binding. It thrives in ecosystems where the UI framework does the heavy lifting of keeping the screen synced with the data.
+
+The Original Kings (Desktop): WPF & MVVM Light Toolkit (C#)
+
+Microsoft invented MVVM in 2005 specifically for WPF (Windows Presentation Foundation).
+
+The MVVM Light Toolkit (created by Laurent Bugnion) and Prism were the absolute standard libraries that enterprise developers used to build Windows applications for a decade.
+
+The Mobile King: Android Architecture Components (Java/Kotlin)
+
+In 2018, Google released ViewModel and LiveData (now StateFlow) as part of Android Jetpack. This instantly killed MVP on Android and made MVVM the default architecture for billions of devices.
+
+The Web Kings: Knockout.js & Vue.js
+
+Knockout.js was the iconic early-2010s JavaScript library that brought MVVM to the web.
+
+Vue.js is the modern spiritual successor. In fact, Vue was so heavily inspired by MVVM that the official Vue documentation traditionally referred to the Vue instance variable as vm (ViewModel).
+
+2. Flux & Redux (Unidirectional Data Flow)
+This architecture completely rejected MVVM's two-way data binding. It was built on the philosophy that data must flow in one strict direction (Action -> Store -> UI) to prevent bugs in massive web apps.
+
+The Pioneer: Facebook Flux (JavaScript)
+
+In 2014, Facebook officially declared that "MVC does not scale" for React. They published the Flux architecture to solve the "phantom unread message" bug on Facebook.com. It was more of a concept than a strict library, but it changed the industry forever.
+
+The Undisputed King: Redux (JavaScript/React)
+
+Created by Dan Abramov, Redux took the Flux concept and perfected it by introducing a single, immutable global Store and pure functional reducers. It became the absolute, mandatory standard for React state management for over five years.
+
+The Angular King: NgRx (TypeScript/Angular)
+
+Angular natively uses MVVM for individual components, but for global app state, the community built NgRx. It is a direct clone of Redux, supercharged with RxJS (Reactive Extensions). It is the architecture of choice for massive enterprise Angular apps.
+
+The Vue King: Vuex / Pinia
+
+Vue's implementation of the Flux/Redux pattern.
+
+3. MVI (Model-View-Intent)
+MVI is essentially the mobile and reactive evolution of Redux. It applies strict unidirectional data flow, but relies heavily on reactive streams (like RxJava or RxJS).
+
+The Original King: Cycle.js (JavaScript)
+
+Created by André Staltz, Cycle.js is the purest implementation of MVI ever built. It is a highly theoretical, reactive JavaScript framework where everything (including the user clicking a mouse) is treated as a continuous stream of data (Intent), which updates a state stream (Model), which outputs a visual stream (View).
+
+The Android Pioneers: Mosby & Mavericks (Kotlin)
+
+MVI found its true commercial home in Android development. Developer Hannes Dorfmann created Mosby, the iconic library that popularized MVI for Android.
+
+Airbnb later released Mavericks (formerly MvRx), an MVI framework that powered their entire app.
+
+The Modern Kings: Jetpack Compose & Orbit MVI (Kotlin)
+
+With the release of declarative UI on Android (Jetpack Compose), MVI has become the de facto standard. Libraries like Orbit MVI or custom implementations using Kotlin StateFlow represent the cutting edge of mobile architecture today.
+
+
+
+
+
+Too many, literally need 1, the most iconic by design pattern domiance for each of mvc, mvp, mvvm,flux/redux, mvi.
+
+
+
+
+
+Search for official revords
+
+Here are the single most iconic, industry-defining representatives for each architecture pattern based on historical dominance:
+
+MVC (Model-View-Controller): Ruby on Rails
+While MVC was invented in the 1970s for Smalltalk, Ruby on Rails (released in 2004) is the undisputed king that forced the entire web development industry to adopt MVC. It became the blueprint that almost every other modern backend framework (Laravel, Django, ASP.NET) copied.
+
+MVP (Model-View-Presenter): Google Web Toolkit (GWT)
+GWT (released in 2006) was the most famous framework to officially enforce MVP out of the box. It allowed developers to write Java code that compiled into JavaScript, and it explicitly mandated the MVP pattern to ensure the complex UI logic could be tested in standard Java environments without a browser. (Honorable mention: Mosby, which ruled Android development during its heavy MVP era).
+
+MVVM (Model-View-ViewModel): Windows Presentation Foundation (WPF)
+WPF is the framework that birthed MVVM. Microsoft architects specifically invented the MVVM pattern in 2005 to take advantage of WPF's revolutionary two-way data-binding system, making it the original and most pure implementation of the architecture.   
+Medium - Medium
++ 1
+
+Flux/Redux (Unidirectional Data Flow): Redux
+Created by Dan Abramov for React, Redux is the absolute king of this pattern. While Facebook theorized the "Flux" architecture first, Redux perfected it with a single immutable store and functional reducers, holding a near-monopoly on React state management for over half a decade.
+
+MVI (Model-View-Intent): Cycle.js
+Cycle.js (created by André Staltz) is the framework that originally coined and defined the MVI architecture. It is the purest implementation of MVI ever built, treating every single user interaction and UI update as a continuous, reactive stream of data. (Honorable mention: Mavericks by Airbnb, which brought MVI to massive commercial dominance on Android).
+
+
+
+
+
+
+Ok i don't think i need mvi that is too minor, also are you sure those listed lib/lang/framework are still in use?
+
+Yes, they are all still in use, but their current status in 2026 varies wildly. Some are still industry titans, while others have been relegated to legacy maintenance or theoretical study.
+
+Here is exactly where each of those iconic frameworks stands today:
+
+1. Ruby on Rails (MVC) — Still a Titan
+Rails is very much alive and actively maintained. While it is no longer the default choice for every new startup like it was in the 2010s, it remains a massive player in the industry. Rails 8.1 was released in mid-2026, and tech giants like Shopify, GitHub, and Basecamp still rely on it to run massive production workloads. It is heavily favored for B2B SaaS and marketplace backends.   
+Arc.dev
++ 1
+
+2. WPF (MVVM) — Alive and Supported (Enterprise Desktop)
+WPF is still fully supported by Microsoft. It ships natively as part of .NET 9 and the .NET 10 previews in 2026, receiving regular servicing and quality-of-life updates. While Microsoft is pushing WinUI 3 as the newest framework for Windows desktop apps, WPF remains the reliable, mature workhorse for enterprise applications because of its stability and deep tooling.   
+CTCO
++ 2
+
+3. Redux (Flux/Redux) — Alive, but Dethroned
+Redux is still massively used, particularly in the form of Redux Toolkit (RTK), which is the standard for large enterprise React applications. However, it is no longer the default choice for new projects. In 2025 and 2026, a lightweight alternative called Zustand officially overtook Redux in weekly npm downloads for new development. Today, developers generally use Zustand for standard state and reserve Redux Toolkit for massive teams needing strict time-travel debugging.   
+Medium
++ 2
+
+4. Google Web Toolkit (MVP) — Legacy / Dead for New Projects
+GWT is essentially a legacy framework today. Very few developers are starting new projects with it in 2026. However, it is absolutely still "in use" because massive enterprise banking, airline, and internal corporate software systems were built on it a decade ago. It receives maintenance updates to keep those old systems running, but the industry has completely moved on to modern JavaScript frameworks (React, Vue, Angular).
+
+5. Cycle.js (MVI) — Niche / Conceptual (But the pattern won)
+Cycle.js was always a highly theoretical, academic framework. Very few mainstream commercial apps were built with it, and it is a niche tool today. However, while Cycle.js faded, the MVI pattern it championed took over mobile development. Android developers actively use MVI today, largely through modern libraries like Orbit MVI or by building the pattern natively using Jetpack Compose and Kotlin StateFlow.
+
+
+Ok i don't think i need mvi that is too minor, also are you sure those listed lib/lang/framework are still in use?
+
+Yes, all four remaining frameworks are still actively maintained and in use in 2026, though they occupy completely different tiers of modern adoption:
+
+Pattern	Iconic Representative	2026 Status & Reality
+MVC	Ruby on Rails	Active Titan. Rails 8.1 is actively updated (e.g., 8.1.4.1 released in November 2026). While no longer the default for every startup, it powers massive production workloads at Shopify, GitHub, and Basecamp, and remains a top choice for rapid B2B SaaS backends.
+MVVM	WPF (C# / .NET)	Active Enterprise Workhorse. WPF ships natively and receives ongoing servicing updates on .NET 10 in 2026. Even though Microsoft promotes WinUI 3 for newer Windows styling, WPF remains the standard for complex internal enterprise desktop software due to its maturity.
+Flux/Redux	Redux	Dethroned for New Apps, Massive in Enterprise. Still heavily deployed via Redux Toolkit (RTK) in large codebases where strict state contracts and time-travel debugging matter. However, for new React projects, lighter stores like Zustand have overtaken Redux in weekly npm downloads.
+MVP	Google Web Toolkit (GWT)	Legacy Maintenance Only. GWT still receives community maintenance updates (v2.13.1 released in June 2026) to keep massive banking, airline, and enterprise Java web apps running, as well as legacy Google interfaces. Almost no one starts new projects with it.
+The practical takeaway: If you are learning or choosing patterns for modern work, MVC (for server-side backends), MVVM (for desktop and reactive frontend components), and Flux/Redux (for centralized frontend state) are still directly applicable. MVP is strictly worth knowing so you can read older enterprise codebases—not for greenfield development.
