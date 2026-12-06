@@ -282,8 +282,9 @@ flowchart TB
 > Per the official [Angular Components](https://angular.dev/guide/components)
 > guide, Angular defines an application as a tree of components and calls the
 > rendered template a component's view without using the labels MVVM or
-> ViewModel. Mapping a component to implicit ViewModel plus View and singleton
-> Services to Model is a common community convention.
+> ViewModel. By community convention, a component is logically equivalent to an
+> implicit ViewModel plus a View, and singleton Services are logically
+> equivalent to the Model.
 
 ### Horizontal Versus Vertical Separation
 
