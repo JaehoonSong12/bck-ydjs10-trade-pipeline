@@ -103,7 +103,7 @@ DOM to sync changes back down, which led to tight coupling as screens grew.
 ```mermaid
 flowchart TB
     api[[Spring REST API]]
-    note2@{ shape: tag-rect, label: "2-Way Binding<br/>Orange 1-2 (User -> $scope)<br/>Blue 1-3 ($scope -> User)" }
+    note2@{ shape: tag-rect, label: "2-Way Binding (1-5)<br/>Blue 1-3 ($scope down)<br/>Orange 4-5 (User up)" }
 
     subgraph ng1["angularjs-app"]
         subgraph modelLayer["ModelLayer"]
@@ -132,8 +132,8 @@ flowchart TB
     digest -.->|"2. sync DOM"| dom
     dom -.->|"3. render view"| user
 
-    user -->|"1. DOM input or click"| dom
-    dom -.->|"2. write ng-model"| scope
+    user -->|"4. DOM input or click"| dom
+    dom -.->|"5. write ng-model"| scope
     scope -->|"1. invoke handler"| ctrl
     ctrl -->|"2. load baskets"| httpSvc
     httpSvc -.->|"3. REST GET /api/baskets"| api
@@ -189,7 +189,7 @@ control value without making the rest of the tree two-way.
 flowchart TB
     api[[Spring REST API]]
     note3a@{ shape: tag-rect, label: "1-Way Default (1-12)<br/>Plain loop across tree<br/>Data down, events up" }
-    note3b@{ shape: tag-rect, label: "2-Way Opt-In model()<br/>Blue 1-3 (Parent down)<br/>Orange 1-3 (User up)" }
+    note3b@{ shape: tag-rect, label: "2-Way model() (1-6)<br/>Blue 1-3 (Parent down)<br/>Orange 4-6 (User up)" }
 
     subgraph ngApp["angular-app"]
         subgraph svcLayer["ServiceLayer"]
@@ -232,9 +232,9 @@ flowchart TB
     pageHtml -->|"4. call onSelect"| pageTs
     pageTs -->|"5. call selectBasket"| svc
     svc -.->|"6. REST POST /api/orders"| api
-    user -->|"1. edit control"| tierHtml
-    tierHtml -->|"2. write model()"| tierTs
-    tierTs -.->|"3. model() up"| pageHtml
+    user -->|"4. edit control"| tierHtml
+    tierHtml -->|"5. write model()"| tierTs
+    tierTs -.->|"6. model() up"| pageHtml
     api -.- note3a
     tierTs -.- note3b
 
@@ -372,7 +372,7 @@ export class TradePage {
 
 The single block below groups all files for `ChildComponentB` (`TierSelector`)
 with templates inlined for compact reading, matching the blue (`1-3` downward)
-and orange (`1-3` upward) edges in the CBA diagram. Because `model.required()`
+and orange (`4-6` upward) edges in the CBA diagram. Because `model.required()`
 returns a writable `ModelSignal`, calling `this.activeTier.set(tier)` updates
 the child control and propagates the new value back up to `TradePage` through
 Angular's automatic `activeTierChange` output bound by `[(activeTier)]`.
@@ -385,7 +385,7 @@ export type AllocationTier = 'CORE' | 'SATELLITE' | 'HEDGE';
 
 @Component({
   selector: 'app-tier-selector',
-  // Blue 2-3 (bind and render control), Orange 1 (edit control)
+  // Blue 2-3 (bind and render control), Orange 4 (edit control)
   template: `
     @for (tier of tiers; track tier) {
       <button
@@ -400,11 +400,11 @@ export type AllocationTier = 'CORE' | 'SATELLITE' | 'HEDGE';
 })
 export class TierSelector {
   // ModelSignal is writable and auto-emits activeTierChange back to parent.
-  readonly activeTier = model.required<AllocationTier>();       // Blue 1, Orange 3
+  readonly activeTier = model.required<AllocationTier>();       // Blue 1, Orange 6
   protected readonly tiers: AllocationTier[] = ['CORE', 'SATELLITE', 'HEDGE'];
 
   protected choose(tier: AllocationTier): void {
-    this.activeTier.set(tier);                                  // Orange 2 -> 3
+    this.activeTier.set(tier);                                  // Orange 5 -> 6
   }
 }
 
@@ -415,7 +415,7 @@ import { AllocationTier, TierSelector } from './tier-selector';
 @Component({
   selector: 'app-trade-page',
   imports: [TierSelector],
-  // Blue 1 (model() down) + Orange 3 (model() up via activeTierChange)
+  // Blue 1 (model() down) + Orange 6 (model() up via activeTierChange)
   template: `<app-tier-selector [(activeTier)]="activeTier" />`,
 })
 export class TradePage {
