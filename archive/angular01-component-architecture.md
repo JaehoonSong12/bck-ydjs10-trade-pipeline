@@ -54,15 +54,12 @@ flowchart TB
     end
 
     svc -->|"6. map to Model"| model
-    model ~~~ viewRes
-    viewRes -->|"10. bind Model to HTML"| tpl
-    tpl ~~~ ctrl
     model -->|"7. return Model"| ctrl
+    viewRes -->|"10. bind Model to HTML"| tpl
+    tpl -->|"11. rendered HTML"| dispatcher
     ctrl -->|"8. return ModelAndView"| dispatcher
-    dispatcher ~~~ db
+    dispatcher -->|"12. HTTP 200 full HTML"| browser
     svc -->|"4. SQL SELECT"| db
-    db ~~~ browser
-    tpl -->|"11. HTTP 200 full HTML"| browser
 
     browser -->|"1. HTTP GET /baskets"| dispatcher
     dispatcher -->|"2. route to handler"| ctrl
