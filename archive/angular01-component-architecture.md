@@ -55,19 +55,19 @@ flowchart TB
         browser([Browser])
     end
 
+    svc -->|"4. SQL SELECT"| db
     svc -->|"6. map to Model"| model
     model -->|"7. return Model"| ctrl
+    ctrl -->|"8. return ModelAndView"| dispatcher
     viewRes -->|"10. bind Model to HTML"| tpl
     tpl -->|"11. rendered HTML"| dispatcher
-    ctrl -->|"8. return ModelAndView"| dispatcher
     dispatcher -->|"12. HTTP 200 full HTML"| browser
-    svc -->|"4. SQL SELECT"| db
 
-    browser -->|"1. HTTP GET /baskets"| dispatcher
-    dispatcher -->|"2. route to handler"| ctrl
-    ctrl -->|"3. load baskets"| svc
     db -->|"5. return rows"| svc
+    ctrl -->|"3. load baskets"| svc
+    dispatcher -->|"2. route to handler"| ctrl
     dispatcher -->|"9. resolve view"| viewRes
+    browser -->|"1. HTTP GET /baskets"| dispatcher
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
