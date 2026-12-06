@@ -10,45 +10,172 @@ event-driven market data pipelines are placed in **FSM** (**F**inite **S**tate
 Angular components handle display through **MVVM**
 (**M**odel-**V**iew-**V**iew**M**odel) state mapping.
 
-## Version Split and Component Architecture
+## Architecture Evolution Across Three Models
 
 Whether Angular follows **MVC** (**M**odel-**V**iew-**C**ontroller) or MVVM
-depends on the major version because AngularJS (v1.x) and modern Angular (v2+)
-are two separate frameworks.
+depends on the framework generation because server-side MVC, legacy AngularJS
+(v1.x), and modern Angular (v2+) organize application layers differently. Each
+model is illustrated below using the same `PositionBasket` screen.
 
-- Legacy AngularJS (v1.x) started as MVC with controllers and `$scope` objects.
-  Because two-way binding made `$scope` act like a ViewModel, project lead Igor
-  Minar called it **MVW** (**M**odel-**V**iew-**W**hatever) to end naming
-  arguments.
-- Modern Angular (v2+ to current) removed controllers and `$scope` completely.
-  The full app is built with **CBA** (**C**omponent-**B**ased
-  **A**rchitecture), which uses ***nested UI blocks*** in a tree, while each
-  individual component behaves like MVVM inside.
+### Java Spring MVC -- MVC Example
 
-### Horizontal Versus Vertical Separation
+Traditional **Java Spring MVC**, which applies a ***server front-controller
+pipeline***, splits an application horizontally across request routing,
+controllers, services, and server-rendered views. Every page interaction sends
+an HTTP request to `DispatcherServlet`, which delegates horizontally through
+one controller and returns rendered HTML to the browser.
 
-Traditional MVC splits an app horizontally across one controller and one large
-view, updating UI elements manually. Modern Angular splits an app vertically
-into self-contained component units backed by shared services.
+```mermaid
+flowchart LR
+    browser([Browser])
+
+    subgraph springApp["spring-mvc-app"]
+        dispatcher[DispatcherServlet]
+        ctrl[BasketController]
+        svc[BasketService]
+        viewRes[ViewResolver]
+        tpl[baskets.html]
+    end
+
+    db[(PostgreSQL)]
+
+    browser -->|HTTP GET /baskets| dispatcher
+    dispatcher -->|route request| ctrl
+    ctrl -->|load baskets| svc
+    svc -->|SQL SELECT| db
+    ctrl -->|pass Model and view name| viewRes
+    viewRes -->|bind Model| tpl
+    tpl -->|HTTP 200 HTML| browser
+
+    classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
+    classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef database  fill:#FAF5FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    class browser process;
+    class dispatcher,ctrl,svc,viewRes component;
+    class tpl klass;
+    class db database;
+    style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+```
+
+### Legacy AngularJS -- MVW Example
+
+Legacy AngularJS (v1.x) moved rendering into the browser using controllers and
+shared `$scope` objects. Because two-way binding made `$scope` act like a
+ViewModel, AngularJS was officially labeled **MVW**
+(**M**odel-**V**iew-**W**hatever) by project lead Igor Minar to end naming
+arguments. A dirty-checking digest loop continuously compared `$scope` values
+against the **DOM** (**D**ocument **O**bject **M**odel), which led to tight
+coupling as screens grew.
+
+```mermaid
+flowchart LR
+    user([User])
+    api[[Spring REST API]]
+
+    subgraph ng1["angularjs-app"]
+        dom[ng-controller DOM]
+        scope[$scope]
+        ctrl[BasketCtrl]
+        digest([Digest Loop])
+        httpSvc[$http Service]
+    end
+
+    user -->|DOM input or click| dom
+    dom -.->|write via ng-model| scope
+    ctrl -->|attach data and handlers| scope
+    ctrl -->|call loadBaskets| httpSvc
+    httpSvc -.->|REST GET /api/baskets| api
+    scope -.->|trigger dirty check| digest
+    digest -.->|sync template bindings| dom
+
+    classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
+    classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef saas      fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#111;
+    class user,digest process;
+    class ctrl,httpSvc component;
+    class dom,scope klass;
+    class api saas;
+    style ng1 fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+```
+
+### Modern Angular -- CBA Example
+
+Modern Angular (v2+ to current) removed controllers and `$scope` completely and
+adopted **CBA** (**C**omponent-**B**ased **A**rchitecture), which uses
+***nested UI blocks*** split vertically into self-contained component units
+backed by shared services. At the application level, the UI forms a component
+tree, while each individual component works like MVVM inside.
 
 - Each TypeScript **Component Class**, which acts as a ***local state
   handler***, stores UI state and click handlers for one visual block.
 - Each HTML **Template**, which forms a ***declarative UI view***, renders the
-  **DOM** (**D**ocument **O**bject **M**odel) automatically from class state.
-- Shared state, FSM rules, and Spring Boot HTTP calls are placed in singleton
+  DOM automatically from class state.
+- Shared state, FSM rules, and Spring Boot HTTP calls live in singleton
   **Services**, which hold ***shared business logic***, registered via
   `@Injectable({ providedIn: 'root' })` (or Angular v22+ `@Service()`), never
   bare `@Injectable()` without a provider.
 
-The table below compares traditional MVC, legacy AngularJS, and modern Angular.
+```mermaid
+flowchart TB
+    user([User])
+    api[[Spring REST API]]
+
+    subgraph ngApp["angular-app"]
+        svc[BasketService]
+
+        subgraph rootComp["TradePage"]
+            pageTs[TradePage.ts]
+            pageHtml[TradePage.html]
+        end
+
+        subgraph listComp["BasketList"]
+            listTs[BasketList.ts]
+            listHtml[BasketList.html]
+        end
+
+        subgraph tierComp["TierSelector"]
+            tierTs[TierSelector.ts]
+            tierHtml[TierSelector.html]
+        end
+    end
+
+    user -->|DOM click| tierHtml
+    tierHtml -->|invoke handler| tierTs
+    tierTs -.->|output selectTier| pageTs
+    pageTs -->|call updateTier| svc
+    svc -.->|REST POST /api/orders| api
+    svc -.->|expose signal state| pageTs
+    pageTs -.->|bind template| pageHtml
+    pageTs -.->|input baskets| listTs
+    listTs -.->|bind template| listHtml
+    pageTs -.->|input activeTier| tierTs
+    tierTs -.->|bind template| tierHtml
+
+    classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
+    classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef saas      fill:#F1F5F9,stroke:#64748B,stroke-width:2px,color:#111;
+    class user process;
+    class svc component;
+    class pageTs,pageHtml,listTs,listHtml,tierTs,tierHtml klass;
+    class api saas;
+    style ngApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style rootComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style listComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style tierComp fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+```
+
+The table below compares Java Spring MVC, legacy AngularJS, and modern Angular.
 
 | Framework | Official Structure | Core Building Blocks | Update Style |
 | --- | --- | --- | --- |
-| Traditional MVC | Horizontal app layers | One controller, one large view | Manual view updates |
-| AngularJS (v1.x) | MVW (MVC / MVVM mix) | Controllers and `$scope` | Two-way digest loops |
+| Java Spring MVC | Horizontal server layers | `DispatcherServlet`, `@Controller`, View | Server-rendered HTML |
+| Legacy AngularJS (v1.x) | MVW (MVC / MVVM mix) | Controllers and `$scope` | Two-way digest loops |
 | Modern Angular (v2+) | CBA (component tree) | Components and Services | Reactive data binding |
 
-### Reactive Composition and Data Boundaries
+## Reactive Composition and Data Boundaries
 
 Parent and child components communicate only through input and output bindings
 instead of editing each other directly.
@@ -67,5 +194,6 @@ instead of editing each other directly.
 > `input()`, `output()`, and `model()` fields as `readonly` and template-only
 > fields as `protected` is *recommended*. Verified against official
 > documentation on 2026-12-06
-> ([Angular Inputs](https://angular.dev/guide/components/inputs),
+> ([Spring MVC DispatcherServlet](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html),
+> [Angular Inputs](https://angular.dev/guide/components/inputs),
 > [Angular Outputs](https://angular.dev/guide/components/outputs)).
