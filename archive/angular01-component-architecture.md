@@ -32,9 +32,9 @@ the browser.
 ```mermaid
 flowchart TB
     subgraph springApp["spring-mvc-app"]
-        subgraph ctrlLayer["ControllerLayer"]
-            dispatcher[DispatcherServlet]
-            ctrl[BasketController]
+        subgraph modelLayer["ModelLayer"]
+            svc[BasketService]
+            model[PositionBasket]
         end
 
         subgraph viewLayer["ViewLayer"]
@@ -42,29 +42,33 @@ flowchart TB
             tpl[baskets.html]
         end
 
-        subgraph modelLayer["ModelLayer"]
-            svc[BasketService]
-            model[PositionBasket]
+        subgraph ctrlLayer["ControllerLayer"]
+            ctrl[BasketController]
+            dispatcher[DispatcherServlet]
         end
     end
 
     subgraph ioBand[" "]
-        browser([Browser])
         db[(PostgreSQL)]
+        browser([Browser])
     end
 
-    dispatcher -->|"2. route to handler"| ctrl
-    ctrl -->|"3. load baskets"| svc
-    svc -->|"4. SQL SELECT"| db
     svc -->|"6. map to Model"| model
-    dispatcher -->|"9. resolve view"| viewRes
+    model ~~~ viewRes
     viewRes -->|"10. bind Model to HTML"| tpl
+    tpl ~~~ ctrl
+    model -->|"7. return Model"| ctrl
+    ctrl -->|"8. return ModelAndView"| dispatcher
+    dispatcher ~~~ db
+    svc -->|"4. SQL SELECT"| db
+    db ~~~ browser
     tpl -->|"11. HTTP 200 full HTML"| browser
 
     browser -->|"1. HTTP GET /baskets"| dispatcher
+    dispatcher -->|"2. route to handler"| ctrl
+    ctrl -->|"3. load baskets"| svc
     db -->|"5. return rows"| svc
-    model -->|"7. return Model"| ctrl
-    ctrl -->|"8. return ModelAndView"| dispatcher
+    dispatcher -->|"9. resolve view"| viewRes
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -76,9 +80,9 @@ flowchart TB
     class db database;
     style ioBand fill:transparent,stroke:none,stroke-width:0px
     style springApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
-    style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
-    style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style ctrlLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
 ### Legacy AngularJS -- MVW Example
