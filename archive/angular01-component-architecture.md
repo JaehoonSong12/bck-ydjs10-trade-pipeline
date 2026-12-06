@@ -66,9 +66,9 @@ flowchart TB
     svc -->|"4. SQL SELECT"| db
     db -.- note1
 
-    linkStyle 0,1,2,3,4,5,6 stroke:#2563EB,stroke-width:2px,color:#1D4ED8;
-    linkStyle 7,8,9,10 stroke:#EA580C,stroke-width:2px,color:#C2410C;
-    linkStyle 11 stroke:#CA8A04,stroke-width:1px;
+    linkStyle 0,1,2,3,4,5,6 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
+    linkStyle 7,8,9,10 stroke:#EA580C,color:#C2410C,stroke-width:2px
+    linkStyle 11 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -135,9 +135,9 @@ flowchart TB
     httpSvc -.->|"5. REST GET /api/baskets"| api
     digest -.- note2
 
-    linkStyle 0,1,2,3,4,5,6 stroke:#2563EB,stroke-width:2px,color:#1D4ED8;
-    linkStyle 7,8,9,10,11 stroke:#EA580C,stroke-width:2px,color:#C2410C;
-    linkStyle 12 stroke:#CA8A04,stroke-width:1px;
+    linkStyle 0,1,2,3,4,5,6 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
+    linkStyle 7,8,9,10,11 stroke:#EA580C,color:#C2410C,stroke-width:2px
+    linkStyle 12 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
@@ -222,9 +222,9 @@ flowchart TB
     api -.- note3a
     tierTs -.- note3b
 
-    linkStyle 0,1,2,3,4,5,6,7,8 stroke:#2563EB,stroke-width:2px,color:#1D4ED8;
-    linkStyle 9,10,11,12,13,14 stroke:#EA580C,stroke-width:2px,color:#C2410C;
-    linkStyle 15,16 stroke:#CA8A04,stroke-width:1px;
+    linkStyle 0,1,2,3,4,5,6,7,8 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
+    linkStyle 9,10,11,12,13,14 stroke:#EA580C,color:#C2410C,stroke-width:2px
+    linkStyle 15,16 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
