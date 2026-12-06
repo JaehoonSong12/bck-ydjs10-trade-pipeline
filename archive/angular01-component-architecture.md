@@ -17,8 +17,9 @@ depends on the framework generation because server-side MVC, legacy AngularJS
 (v1.x), and modern Angular (v2+) organize application layers differently. Each
 model is illustrated below using the same `PositionBasket` screen. All three
 diagrams place the server or data source at the top and the user or browser at
-the bottom so blue edges trace data downward and orange edges trace requests or
-events upward.
+the bottom so data flows downward and requests or events flow upward. In the
+client-side diagrams, blue edges trace downward data flow and orange edges
+trace upward actions or bindings.
 
 ### Java Spring MVC -- MVC Example
 
@@ -31,7 +32,7 @@ one controller and returns rendered HTML to the browser.
 ```mermaid
 flowchart TB
     db[(PostgreSQL)]
-    note1@{ shape: tag-rect, label: "1-Way Round Trip<br/>Orange 1-4 (request up)<br/>Blue 5-11 (HTML down)" }
+    note1@{ shape: tag-rect, label: "1-Way Round Trip (1-11)<br/>Single HTTP request cycle<br/>No client binding" }
 
     subgraph springApp["spring-mvc-app"]
         subgraph modelLayer["ModelLayer"]
@@ -66,8 +67,6 @@ flowchart TB
     svc -->|"4. SQL SELECT"| db
     db -.- note1
 
-    linkStyle 0,1,2,3,4,5,6 stroke:#2563EB,color:#1D4ED8,stroke-width:2px
-    linkStyle 7,8,9,10 stroke:#EA580C,color:#C2410C,stroke-width:2px
     linkStyle 11 stroke:#CA8A04,stroke-width:1px
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
