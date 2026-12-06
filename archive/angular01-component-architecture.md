@@ -286,6 +286,150 @@ instead of editing each other directly.
 - Calling `input()`, `output()`, and `model()` only as class field initializers
   is *required* so the Angular compiler detects them at build time.
 
+#### ChildComponentA -- One-Way `input()` and `output()` Example
+
+The single block below groups all files for `ChildComponentA` (`BasketList`),
+matching the plain `1-12` loop in the CBA diagram. Because `input.required()`
+exposes a read-only `InputSignal` with no `.set()` method, `BasketList` cannot
+mutate parent state directly and must emit an event upward via `output()`.
+
+```ts
+// src/app/trade/basket.service.ts (Model)
+import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+export interface PositionBasket {
+  id: string;
+  name: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class BasketService {
+  private readonly http = inject(HttpClient);
+  private readonly basketsState = signal<PositionBasket[]>([]);
+  readonly baskets = this.basketsState.asReadonly();
+
+  selectBasket(id: string): void {
+    this.http
+      .post<PositionBasket[]>('/api/orders', { basketId: id })  // 6. REST POST
+      .subscribe((next) => this.basketsState.set(next));        // 7. HTTP 200
+  }
+}
+
+// src/app/trade/trade-page.ts (ParentComponent ViewModel)
+import { Component, inject } from '@angular/core';
+import { BasketList } from './basket-list';
+import { BasketService } from './basket.service';
+
+@Component({
+  selector: 'app-trade-page',
+  imports: [BasketList],
+  templateUrl: './trade-page.html',
+})
+export class TradePage {
+  private readonly basketSvc = inject(BasketService);
+  protected readonly baskets = this.basketSvc.baskets;          // 8. read signal
+
+  protected onSelect(id: string): void {
+    this.basketSvc.selectBasket(id);                            // 5. call service
+  }
+}
+
+<!-- src/app/trade/trade-page.html (ParentComponent View) -->
+<!-- 9. bind template -> 10. input down, 4. output handler up -->
+<app-basket-list
+  [baskets]="baskets()"
+  (selectBasket)="onSelect($event)"
+/>
+
+// src/app/trade/basket-list.ts (ChildComponentA ViewModel)
+import { Component, input, output } from '@angular/core';
+import { PositionBasket } from './basket.service';
+
+@Component({
+  selector: 'app-basket-list',
+  templateUrl: './basket-list.html',
+})
+export class BasketList {
+  readonly baskets = input.required<PositionBasket[]>();        // 10. read-only
+  readonly selectBasket = output<string>();                     // 3. output up
+
+  protected onPick(id: string): void {
+    // Cannot mutate this.baskets (InputSignal has no .set()).
+    this.selectBasket.emit(id);                                 // 2 -> 3. emit up
+  }
+}
+
+<!-- src/app/trade/basket-list.html (ChildComponentA View) -->
+<!-- 11. bind view -> 12. render UI, 1. click basket up -->
+@for (basket of baskets(); track basket.id) {
+  <button type="button" (click)="onPick(basket.id)">
+    {{ basket.name }}
+  </button>
+}
+```
+
+#### ChildComponentB -- Opt-In Two-Way `model()` Example
+
+The single block below groups all files for `ChildComponentB` (`TierSelector`),
+matching the blue (`1-3` downward) and orange (`1-3` upward) edges in the CBA
+diagram. Because `model.required()` returns a writable `ModelSignal`, calling
+`this.activeTier.set(tier)` updates the child control and propagates the new
+value back up to `TradePage` through Angular's automatic `activeTierChange`
+output bound by `[(activeTier)]`.
+
+```ts
+// src/app/trade/trade-page.ts (ParentComponent ViewModel)
+import { Component, signal } from '@angular/core';
+import { TierSelector } from './tier-selector';
+
+export type AllocationTier = 'CORE' | 'SATELLITE' | 'HEDGE';
+
+@Component({
+  selector: 'app-trade-page',
+  imports: [TierSelector],
+  templateUrl: './trade-page.html',
+})
+export class TradePage {
+  // WritableSignal shared with ChildComponentB via banana-in-a-box.
+  protected readonly activeTier = signal<AllocationTier>('CORE');
+}
+
+<!-- src/app/trade/trade-page.html (ParentComponent View) -->
+<!-- Blue 1 (model() down) + Orange 3 (model() up, auto activeTierChange) -->
+<app-tier-selector [(activeTier)]="activeTier" />
+
+// src/app/trade/tier-selector.ts (ChildComponentB ViewModel)
+import { Component, model } from '@angular/core';
+import { AllocationTier } from './trade-page';
+
+@Component({
+  selector: 'app-tier-selector',
+  templateUrl: './tier-selector.html',
+})
+export class TierSelector {
+  // ModelSignal is writable and auto-emits activeTierChange back to parent.
+  readonly activeTier = model.required<AllocationTier>();       // Blue 1, Orange 3
+  protected readonly tiers: AllocationTier[] = ['CORE', 'SATELLITE', 'HEDGE'];
+
+  protected choose(tier: AllocationTier): void {
+    this.activeTier.set(tier);                                  // Orange 2 -> 3
+  }
+}
+
+<!-- src/app/trade/tier-selector.html (ChildComponentB View) -->
+<!-- Blue 2-3 (bind and render control) + Orange 1 (edit control) -->
+@for (tier of tiers; track tier) {
+  <button
+    type="button"
+    [attr.aria-pressed]="activeTier() === tier"
+    (click)="choose(tier)"
+  >
+    {{ tier }}
+  </button>
+}
+```
+
 > [!NOTE]
 > Per the [Angular Style Guide](https://angular.dev/style-guide), marking
 > `input()`, `output()`, and `model()` fields as `readonly` and template-only
