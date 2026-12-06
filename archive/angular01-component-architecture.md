@@ -176,14 +176,26 @@ self-contained component units backed by shared services.
   `@Injectable({ providedIn: 'root' })` (or Angular v22+ `@Service()`), never
   bare `@Injectable()` without a provider.
 
-MVVM describes this three-role split (singleton Service as Model, TypeScript
-Component Class as ViewModel, and HTML Template as View linked by declarative
-binding), not two-way binding. By default, each component and container binds
-strictly one way (state downward from `.ts` to `.html`, events upward from
-`.html` to `.ts`), shown by the plain 1-12 loop through `ParentComponent` and
-`ChildComponentA`. Two-way binding via `model()` is opt-in only for custom form
-controls such as `ChildComponentB`, where paired blue and orange edges sync one
-control value without making the rest of the tree two-way.
+Official Angular documentation defines an application as a tree of components
+and does not label Angular as MVVM or use the term ViewModel. Officially, every
+component combines four required parts (a `@Component` decorator with metadata,
+a CSS selector, an HTML template whose rendered DOM Angular calls the
+component's view, and a TypeScript class holding behaviors) plus optional CSS
+styles to separate presentation from behavior. Treating one component as
+ViewModel + View (TypeScript class as implicit ViewModel, HTML template as
+View) and singleton Services as Model is a widely used community mapping that
+bridges Angular to classic MVVM terminology. In larger applications, teams can
+optionally make that ViewModel explicit by moving presentation logic into a
+component-scoped service registered in `providers` so it can be tested without
+rendering templates.
+
+Under that mapping, MVVM describes the three-role split linked by declarative
+binding rather than two-way binding. By default, each component and container
+binds strictly one way (state downward from `.ts` to `.html`, events upward
+from `.html` to `.ts`), shown by the plain 1-12 loop through `ParentComponent`
+and `ChildComponentA`. Two-way binding via `model()` is opt-in only for custom
+form controls such as `ChildComponentB`, where paired blue (1-3) and orange
+(4-6) edges sync one control value without making the rest of the tree two-way.
 
 ```mermaid
 flowchart TB
@@ -430,5 +442,6 @@ export class TradePage {
 > fields as `protected` is *recommended*. Verified against official
 > documentation on 2026-12-06
 > ([Spring MVC DispatcherServlet](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html),
+> [Angular Components](https://angular.dev/guide/components),
 > [Angular Inputs](https://angular.dev/guide/components/inputs),
 > [Angular Outputs](https://angular.dev/guide/components/outputs)).
