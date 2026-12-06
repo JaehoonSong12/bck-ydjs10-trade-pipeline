@@ -288,10 +288,11 @@ instead of editing each other directly.
 
 #### ChildComponentA -- One-Way `input()` and `output()` Example
 
-The single block below groups all files for `ChildComponentA` (`BasketList`),
-matching the plain `1-12` loop in the CBA diagram. Because `input.required()`
-exposes a read-only `InputSignal` with no `.set()` method, `BasketList` cannot
-mutate parent state directly and must emit an event upward via `output()`.
+The single block below groups all files for `ChildComponentA` (`BasketList`)
+with templates inlined for compact reading, matching the plain `1-12` loop in
+the CBA diagram. Because `input.required()` exposes a read-only `InputSignal`
+with no `.set()` method, `BasketList` cannot mutate parent state directly and
+must emit an event upward via `output()`.
 
 ```ts
 // src/app/trade/basket.service.ts (Model)
@@ -316,39 +317,20 @@ export class BasketService {
   }
 }
 
-// src/app/trade/trade-page.ts (ParentComponent ViewModel)
-import { Component, inject } from '@angular/core';
-import { BasketList } from './basket-list';
-import { BasketService } from './basket.service';
-
-@Component({
-  selector: 'app-trade-page',
-  imports: [BasketList],
-  templateUrl: './trade-page.html',
-})
-export class TradePage {
-  private readonly basketSvc = inject(BasketService);
-  protected readonly baskets = this.basketSvc.baskets;          // 8. read signal
-
-  protected onSelect(id: string): void {
-    this.basketSvc.selectBasket(id);                            // 5. call service
-  }
-}
-
-<!-- src/app/trade/trade-page.html (ParentComponent View) -->
-<!-- 9. bind template -> 10. input down, 4. output handler up -->
-<app-basket-list
-  [baskets]="baskets()"
-  (selectBasket)="onSelect($event)"
-/>
-
-// src/app/trade/basket-list.ts (ChildComponentA ViewModel)
+// src/app/trade/basket-list.ts (ChildComponentA)
 import { Component, input, output } from '@angular/core';
 import { PositionBasket } from './basket.service';
 
 @Component({
   selector: 'app-basket-list',
-  templateUrl: './basket-list.html',
+  // 11. bind view -> 12. render UI, 1. click basket up
+  template: `
+    @for (basket of baskets(); track basket.id) {
+      <button type="button" (click)="onPick(basket.id)">
+        {{ basket.name }}
+      </button>
+    }
+  `,
 })
 export class BasketList {
   readonly baskets = input.required<PositionBasket[]>();        // 10. read-only
@@ -360,52 +342,61 @@ export class BasketList {
   }
 }
 
-<!-- src/app/trade/basket-list.html (ChildComponentA View) -->
-<!-- 11. bind view -> 12. render UI, 1. click basket up -->
-@for (basket of baskets(); track basket.id) {
-  <button type="button" (click)="onPick(basket.id)">
-    {{ basket.name }}
-  </button>
+// src/app/trade/trade-page.ts (ParentComponent)
+import { Component, inject } from '@angular/core';
+import { BasketList } from './basket-list';
+import { BasketService } from './basket.service';
+
+@Component({
+  selector: 'app-trade-page',
+  imports: [BasketList],
+  // 9. bind template -> 10. input down, 4. output handler up
+  template: `
+    <app-basket-list
+      [baskets]="baskets()"
+      (selectBasket)="onSelect($event)"
+    />
+  `,
+})
+export class TradePage {
+  private readonly basketSvc = inject(BasketService);
+  protected readonly baskets = this.basketSvc.baskets;          // 8. read signal
+
+  protected onSelect(id: string): void {
+    this.basketSvc.selectBasket(id);                            // 5. call service
+  }
 }
 ```
 
 #### ChildComponentB -- Opt-In Two-Way `model()` Example
 
-The single block below groups all files for `ChildComponentB` (`TierSelector`),
-matching the blue (`1-3` downward) and orange (`1-3` upward) edges in the CBA
-diagram. Because `model.required()` returns a writable `ModelSignal`, calling
-`this.activeTier.set(tier)` updates the child control and propagates the new
-value back up to `TradePage` through Angular's automatic `activeTierChange`
-output bound by `[(activeTier)]`.
+The single block below groups all files for `ChildComponentB` (`TierSelector`)
+with templates inlined for compact reading, matching the blue (`1-3` downward)
+and orange (`1-3` upward) edges in the CBA diagram. Because `model.required()`
+returns a writable `ModelSignal`, calling `this.activeTier.set(tier)` updates
+the child control and propagates the new value back up to `TradePage` through
+Angular's automatic `activeTierChange` output bound by `[(activeTier)]`.
 
 ```ts
-// src/app/trade/trade-page.ts (ParentComponent ViewModel)
-import { Component, signal } from '@angular/core';
-import { TierSelector } from './tier-selector';
+// src/app/trade/tier-selector.ts (ChildComponentB)
+import { Component, model } from '@angular/core';
 
 export type AllocationTier = 'CORE' | 'SATELLITE' | 'HEDGE';
 
 @Component({
-  selector: 'app-trade-page',
-  imports: [TierSelector],
-  templateUrl: './trade-page.html',
-})
-export class TradePage {
-  // WritableSignal shared with ChildComponentB via banana-in-a-box.
-  protected readonly activeTier = signal<AllocationTier>('CORE');
-}
-
-<!-- src/app/trade/trade-page.html (ParentComponent View) -->
-<!-- Blue 1 (model() down) + Orange 3 (model() up, auto activeTierChange) -->
-<app-tier-selector [(activeTier)]="activeTier" />
-
-// src/app/trade/tier-selector.ts (ChildComponentB ViewModel)
-import { Component, model } from '@angular/core';
-import { AllocationTier } from './trade-page';
-
-@Component({
   selector: 'app-tier-selector',
-  templateUrl: './tier-selector.html',
+  // Blue 2-3 (bind and render control), Orange 1 (edit control)
+  template: `
+    @for (tier of tiers; track tier) {
+      <button
+        type="button"
+        [attr.aria-pressed]="activeTier() === tier"
+        (click)="choose(tier)"
+      >
+        {{ tier }}
+      </button>
+    }
+  `,
 })
 export class TierSelector {
   // ModelSignal is writable and auto-emits activeTierChange back to parent.
@@ -417,16 +408,19 @@ export class TierSelector {
   }
 }
 
-<!-- src/app/trade/tier-selector.html (ChildComponentB View) -->
-<!-- Blue 2-3 (bind and render control) + Orange 1 (edit control) -->
-@for (tier of tiers; track tier) {
-  <button
-    type="button"
-    [attr.aria-pressed]="activeTier() === tier"
-    (click)="choose(tier)"
-  >
-    {{ tier }}
-  </button>
+// src/app/trade/trade-page.ts (ParentComponent)
+import { Component, signal } from '@angular/core';
+import { AllocationTier, TierSelector } from './tier-selector';
+
+@Component({
+  selector: 'app-trade-page',
+  imports: [TierSelector],
+  // Blue 1 (model() down) + Orange 3 (model() up via activeTierChange)
+  template: `<app-tier-selector [(activeTier)]="activeTier" />`,
+})
+export class TradePage {
+  // WritableSignal shared with ChildComponentB via banana-in-a-box.
+  protected readonly activeTier = signal<AllocationTier>('CORE');
 }
 ```
 
