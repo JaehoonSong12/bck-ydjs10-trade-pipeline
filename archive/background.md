@@ -23,7 +23,7 @@ MVC.
 flowchart TB
     subgraph mvFamily["MV* Presentation Family"]
         mvc["MVC (Core Triad)"]
-        webMvc["Server Web MVC<br/>(Ruby on Rails)"]
+        webMvc["Server Web MVC<br/>(Java Spring MVC)"]
         mvp["MVP<br/>(Passive View / GWT)"]
         presModel["Presentation Model"]
         mvvm["MVVM<br/>(WPF / .NET)"]
@@ -48,11 +48,11 @@ flowchart TB
     style udfFamily fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
 ```
 
-### MVC -- Ruby on Rails
+### MVC -- Java Spring MVC
 
 Server-side MVC separates business rules, HTTP request routing, and HTML
 rendering behind a **Front Controller**, which provides a ***single request
-router***.
+router*** (`DispatcherServlet` in Spring Web MVC).
 
 - **Motivation** - Keep database queries and domain rules out of HTML templates
   so each HTTP request produces a clean, server-rendered response.
@@ -60,30 +60,35 @@ router***.
   directly to both the Controller and the Model tangles UI logic and blocks
   automated unit testing.
 
-```ruby
-# app/models/position_basket.rb (Model)
-class PositionBasket < ApplicationRecord
-  scope :active, -> { where(active: true) }
-end
+```java
+// src/main/java/trade/PositionBasket.java (Model)
+public record PositionBasket(String id, String name) {}
 
-# app/controllers/baskets_controller.rb (Controller)
-class BasketsController < ApplicationController
-  def index
-    @baskets = PositionBasket.active
-  end
-end
+// src/main/java/trade/BasketController.java (Controller)
+@Controller
+public class BasketController {
+    private final BasketService basketService;
 
-# app/views/baskets/index.html.erb (View)
-# <ul>
-#   <% @baskets.each do |basket| %>
-#     <li><%= basket.name %></li>
-#   <% end %>
-# </ul>
+    public BasketController(BasketService basketService) {
+        this.basketService = basketService;
+    }
+
+    @GetMapping("/baskets")
+    public String listBaskets(Model model) {
+        model.addAttribute("baskets", basketService.findActive());
+        return "baskets"; // ViewResolver resolves templates/baskets.html
+    }
+}
+
+// src/main/resources/templates/baskets.html (Thymeleaf View)
+// <ul>
+//   <li th:each="basket : ${baskets}" th:text="${basket.name}"></li>
+// </ul>
 ```
 
 > [!NOTE]
 > Classic desktop MVC let views observe models directly, whereas web frameworks
-> such as Ruby on Rails, Spring Web MVC, and ASP.NET Core MVC apply
+> such as Java Spring Web MVC, ASP.NET Core MVC, and Ruby on Rails apply
 > request-response MVC. Django follows the same model under **MTV**
 > (**M**odel-**T**emplate-**V**iew) naming.
 
@@ -539,7 +544,7 @@ bottleneck each solved, its iconic representative, and its modern role.
 
 | Pattern | Core Motivation | Iconic Representative | Modern Role |
 | --- | --- | --- | --- |
-| MVC | Separate server routing, model, and HTML view | Ruby on Rails | Active backend standard |
+| MVC | Separate server routing, model, and HTML view | Java Spring MVC | Active backend standard |
 | MVP | Decouple imperative UI for browser-free tests | GWT | Legacy apps and Clean/VIPER layers |
 | MVVM | Remove view contracts via declarative binding | WPF (.NET) | Active desktop and UI model |
 | Flux and Redux | Prevent cascading loops and prop drilling | Redux Toolkit | Enterprise store beside Zustand |
@@ -548,7 +553,7 @@ bottleneck each solved, its iconic representative, and its modern role.
 > Architectural roles, APIs, and modern status were verified on 2026-12-06
 > against official sources
 > ([Martin Fowler GUI Architectures](https://martinfowler.com/eaaDev/uiArchs.html),
-> [Ruby on Rails](https://rubyonrails.org/),
+> [Spring Web MVC](https://docs.spring.io/spring-framework/reference/web/webmvc.html),
 > [GWT MVP](https://www.gwtproject.org/articles/mvp-architecture.html),
 > [WPF Data Binding](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/data/),
 > [MVVM Toolkit](https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/),
