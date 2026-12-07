@@ -9,12 +9,13 @@ patterns branched from **MVC** (**M**odel-**V**iew-**C**ontroller) into **MVP**
 (**M**odel-**V**iew-**P**resenter) and **MVVM**
 (**M**odel-**V**iew-**V**iew**M**odel). Modern client stacks then separated
 **CBA** (**C**omponent-**B**ased **A**rchitecture) from **UDF**
-(**U**nidirectional **D**ata **F**low) state management, while specialized
-runtimes and system-wide architectures composed these lower-level abstractions
-into strict dependency boundaries.
+(**U**nidirectional **D**ata **F**low) state management, while system-wide
+architectures composed these lower-level abstractions into strict dependency
+boundaries.
 
 Each section below builds directly on the abstractions introduced earlier using
-the same `PositionBasket` trading screen. Plain default edges trace 1-way
+the same `PositionBasket` trading screen and includes the realistic 2026
+adoption status of each pattern by domain. Plain default edges trace 1-way
 unidirectional loops, while paired blue (downward) and orange (upward) edges
 appear exclusively on 2-way binding paths.
 
@@ -31,14 +32,14 @@ flowchart TB
     subgraph mvFamily["MV* Presentation Family"]
         mvc["MVC (Core Triad)"]
         webMvc["Server Web MVC<br/>(Java Spring MVC)"]
-        mvp["MVP<br/>(Passive View / GWT)"]
+        mvp["MVP<br/>(Passive View / Unity uGUI)"]
         presModel["Presentation Model"]
-        mvvm["MVVM<br/>(WPF / .NET)"]
+        mvvm["MVVM<br/>(WPF / JavaFX / UI Toolkit)"]
     end
 
     subgraph udfFamily["Unidirectional State Shift"]
         flux["Flux"]
-        redux["Redux Toolkit (React)"]
+        redux["Redux / NgRx Store<br/>(Angular)"]
     end
 
     mvc -->|"server front controller"| webMvc
@@ -192,63 +193,69 @@ preventing automated unit tests from running without a live UI runtime.
 > [!NOTE]
 > Classic 1979 desktop Smalltalk MVC also routed input through the Controller
 > first, yet allowed the View to observe the Model directly via Observer
-> callbacks. Server-side frameworks such as Java Spring Web MVC, ASP.NET Core
-> MVC, and Ruby on Rails keep Model and View strictly isolated across a single
-> request-response cycle. Django applies the same server triad under **MTV**
-> (**M**odel-**T**emplate-**V**iew) naming.
+> callbacks. In 2026, server-side MVC remains a mainstream backend choice in
+> Java Spring Web MVC, ASP.NET Core MVC, Ruby on Rails, and Django (under
+> **MTV**, **M**odel-**T**emplate-**V**iew, naming) for server-rendered pages
+> and REST controllers, whereas stateful rich clients have moved on to
+> declarative component or binding architectures.
 
-### MVP -- Google Web Toolkit (GWT)
+### MVP -- Unity uGUI (C#)
 
 MVP resolves MVC's rich-client testability bottleneck by shifting the first
 point of contact from the Controller to the **View** while severing all links
-between View and Model. In the **Passive View** pattern popularized by **GWT**
-(**G**oogle **W**eb **T**oolkit), widgets become a thin shell behind an
-interface contract so presentation logic runs inside a plain **JRE** (**J**ava
-**R**untime **E**nvironment) without launching a browser.
+between View and Model. Mainstream greenfield web and mobile projects no longer
+adopt MVP because declarative rendering and reactive binding engines eliminated
+imperative widget commands. MVP remains practically valid today in imperative
+runtimes without built-in data binding, most notably **Unity uGUI** for games
+that require keyframed Animation Clips and Timeline, in-scene Canvas authoring,
+Inspector-serialized `UnityEvent` callbacks, or direct `MonoBehaviour`
+references.
 
-- `ViewLayer`, which acts as the ***first contact shell*** for user clicks,
-  owns concrete UI widgets and hides them behind an explicit contract so the
-  Presenter never imports widget classes.
-  - `BasketView` (the **View Contract**, which defines a ***plain interface
-    boundary***) declares imperative display methods (`setLoading`,
-    `showBaskets`) and a nested `Presenter` callback interface wired via
-    `setPresenter`.
-  - `BasketViewImpl` extends GWT's `Composite`, initializes its widget tree via
-    `initWidget`, forwards button clicks to `presenter.onLoadClicked()`, and
-    updates widgets imperatively (`spinner.setVisible`, `listBox.clear`, and
-    `listBox.addItem`).
-- `PresenterLayer`, which serves as an ***imperative UI mediator***, owns
-  screen interaction logic and coordinates the View and Model without widget
-  dependencies.
-  - `BasketPresenter` implements `BasketView.Presenter`, registers itself
-    through `view.setPresenter(this)`, invokes asynchronous data fetches, and
-    commands `BasketView` step by step.
-- `ModelLayer`, which manages ***domain data access***, supplies basket names
-  independently of widget state.
-  - `BasketServiceAsync` executes asynchronous GWT-RPC calls and returns
-    results through `AsyncCallback<List<String>>` so the single-threaded
-    browser event loop can paint the loading spinner before data arrives.
+- `ViewLayer`, which acts as the ***first contact shell*** inside Unity's
+  Canvas runtime, owns concrete widgets and exposes a plain C# interface so
+  presentation logic never imports `UnityEngine`.
+  - `IBasketView` (the **View Contract**, which defines a ***plain interface
+    boundary***) declares C# events (`HedgeRequested`) for user clicks and
+    imperative display methods (`ShowSelected`) with zero Unity dependencies.
+  - `BasketView` (`MonoBehaviour` implementing `IBasketView`) attaches and
+    detaches a named `Button.onClick` callback symmetrically in `OnEnable` and
+    `OnDisable` (avoiding anonymous-lambda listener leaks), checks `!= null`
+    explicitly against Unity's fake-null destroyed objects, and writes display
+    text to `TMP_Text`.
+- `PresenterLayer`, which serves as an ***imperative UI mediator***, executes
+  in a pure C# assembly so NUnit EditMode tests run headlessly without
+  instantiating a Scene, Canvas, or `GameObject`.
+  - `BasketPresenter` implements `IDisposable`, subscribes to `IBasketView` and
+    `BasketModel`, triggers model updates on user intent, pushes formatted text
+    back to `IBasketView`, and unsubscribes all listeners in `Dispose()` so
+    long-lived models never retain destroyed views.
+- `ModelLayer`, which manages ***domain trading state***, holds state and fires
+  push events only on frames where values actually change (zero per-frame
+  polling inside the game loop).
+  - `BasketModel` stores `SelectedBasket`, guards against redundant same-value
+    writes, and raises `SelectedChanged` without referencing any UI type.
 
-Three dependency rules keep Passive View fully unit-testable.
+Three dependency rules keep Passive View unit-testable inside a game engine.
 
-- `BasketViewImpl` holds a reference only to the `BasketView.Presenter`
-  callback interface, never to `ModelLayer`.
-- `BasketPresenter` holds references only to the `BasketView` interface and
-  `BasketServiceAsync`, allowing unit tests to substitute an in-memory fake
-  `BasketView` inside a plain JRE.
-- Every UI state transition is *required* to pass through an explicit method on
-  `BasketView`, creating a 1-to-1 imperative loop between one View and one
-  Presenter.
+- `BasketView` raises raw user events through `IBasketView` and holds zero
+  references to `BasketModel`.
+- `BasketPresenter` depends exclusively on `IBasketView` and `BasketModel`,
+  enabling an in-memory test double to verify formatting and transitions inside
+  headless EditMode tests.
+- Every visual update is *required* to cross an explicit method on
+  `IBasketView`, and the composition root (or `BasketView.OnDestroy`) must
+  invoke `presenter.Dispose()` when tearing down the screen.
 
-In the diagram below, the plain `1-7` loop enters at `BasketViewImpl`,
-delegates upward to `BasketPresenter` and `BasketServiceAsync`, and drives
-widget updates back downward strictly through the `BasketView` interface.
+In the diagram below, the plain `1-7` loop enters at `BasketView`, raises
+`HedgeRequested` upward to `BasketPresenter`, updates `BasketModel`, and pushes
+formatted display text downward through `IBasketView` to `TMP_Text` strictly on
+state-change frames.
 
 ```mermaid
 flowchart TB
-    subgraph gwtApp["gwt-mvp-app"]
+    subgraph unityApp["unity-mvp-app"]
         subgraph modelLayer["ModelLayer"]
-            svc[BasketServiceAsync]
+            model[BasketModel]
         end
 
         subgraph presenterLayer["PresenterLayer"]
@@ -256,127 +263,141 @@ flowchart TB
         end
 
         subgraph viewLayer["ViewLayer"]
-            contract["<<interface>><br/>BasketView"]
-            viewImpl[BasketViewImpl]
+            contract["<<interface>><br/>IBasketView"]
+            viewImpl["BasketView (uGUI)"]
         end
     end
 
     user([User])
 
-    svc -->|"4. AsyncCallback onSuccess"| presenter
-    presenter -->|"5. showBaskets / setLoading"| contract
-    contract -.->|"6. update widgets"| viewImpl
-    viewImpl -.->|"7. render UI"| user
+    model -->|"4. SelectedChanged event"| presenter
+    presenter -->|"5. ShowSelected(title)"| contract
+    contract -.->|"6. update TMP_Text"| viewImpl
+    viewImpl -.->|"7. render Canvas"| user
 
-    user -->|"1. click Load"| viewImpl
-    viewImpl -->|"2. presenter.onLoadClicked()"| presenter
-    presenter -->|"3. findActiveNames(callback)"| svc
+    user -->|"1. click Button"| viewImpl
+    viewImpl -->|"2. HedgeRequested event"| presenter
+    presenter -->|"3. Select('HEDGE')"| model
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     class user process;
-    class presenter,svc component;
+    class presenter,model component;
     class contract,viewImpl klass;
-    style gwtApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style unityApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style modelLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style presenterLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style viewLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
-The single block below implements GWT's Part II MVP contract across
-`BasketView`, `BasketPresenter`, and `BasketViewImpl`, matching steps `1-7` in
-the diagram. `BasketViewImpl` clears and repopulates `ListBox` via `clear()`
-and `addItem()`, while `BasketPresenter` toggles the loading indicator across
-an asynchronous `AsyncCallback`.
+The single block below separates pure C# domain and presentation types
+(`BasketModel`, `IBasketView`, `BasketPresenter`) from the Unity uGUI
+`BasketView` adapter, matching steps `1-7` in the diagram. Named
+`HandleHedgeClicked` listener wiring in `OnEnable` and `OnDisable` prevents
+duplicate callbacks across disable/enable cycles, while `BasketPresenter`
+formats `"Active " + name` without importing `UnityEngine`.
 
-```java
-// src/trade/BasketView.java (ViewLayer -- Passive View Contract)
-public interface BasketView extends IsWidget {
-    interface Presenter {
-        void onLoadClicked();
-    }
+```csharp
+// Domain/BasketModel.cs (ModelLayer -- pure C# state + push event)
+using System;
 
-    void setPresenter(Presenter presenter);
-    void setLoading(boolean loading);
-    void showBaskets(List<String> names);
-}
+public sealed class BasketModel
+{
+    public string SelectedBasket { get; private set; } = "CORE";
+    public event Action<string> SelectedChanged;
 
-// src/trade/BasketPresenter.java (PresenterLayer -- imperative commands)
-public class BasketPresenter implements BasketView.Presenter {
-    private final BasketView view;
-    private final BasketServiceAsync service;
-
-    public BasketPresenter(BasketView view, BasketServiceAsync service) {
-        this.view = view;
-        this.service = service;
-        this.view.setPresenter(this);
-    }
-
-    @Override
-    public void onLoadClicked() {                               // 2. handle click
-        view.setLoading(true);                                  // 5. command View
-        service.findActiveNames(new AsyncCallback<List<String>>() { // 3. RPC
-            @Override
-            public void onSuccess(List<String> names) {         // 4. callback
-                view.showBaskets(names);                        // 5. command View
-                view.setLoading(false);
-            }
-
-            @Override
-            public void onFailure(Throwable caught) {
-                view.setLoading(false);
-            }
-        });
+    public void Select(string name)
+    {
+        if (string.IsNullOrEmpty(name) || SelectedBasket == name) return;
+        SelectedBasket = name;
+        SelectedChanged?.Invoke(SelectedBasket);                // 4. push event
     }
 }
 
-// src/trade/BasketViewImpl.java (ViewLayer -- first contact for User)
-public class BasketViewImpl extends Composite implements BasketView {
-    private Presenter presenter;
-    @UiField Button loadButton;
-    @UiField Image spinner;
-    @UiField ListBox listBox;
+// Presentation/IBasketView.cs (ViewLayer -- pure C# Passive View Contract)
+public interface IBasketView
+{
+    event Action HedgeRequested;                                // 2. user intent
+    void ShowSelected(string title);                            // 5. display cmd
+}
 
-    public BasketViewImpl() {
-        initWidget(uiBinder.createAndBindUi(this));             // required init
+// Presentation/BasketPresenter.cs (PresenterLayer -- headless testable, no Unity)
+public sealed class BasketPresenter : IDisposable
+{
+    private readonly IBasketView _view;
+    private readonly BasketModel _model;
+
+    public BasketPresenter(IBasketView view, BasketModel model)
+    {
+        _view = view;
+        _model = model;
+        _view.HedgeRequested += HandleHedgeRequested;
+        _model.SelectedChanged += HandleSelectedChanged;
+        _view.ShowSelected("Active " + _model.SelectedBasket);
     }
 
-    @Override
-    public void setPresenter(Presenter presenter) { this.presenter = presenter; }
+    private void HandleHedgeRequested() => _model.Select("HEDGE"); // 3. update
+    private void HandleSelectedChanged(string name) =>
+        _view.ShowSelected("Active " + name);                      // 5. command
 
-    @UiHandler("loadButton")
-    void onLoadButtonClick(ClickEvent event) {                  // 1 -> 2. click
-        if (presenter != null) { presenter.onLoadClicked(); }
+    public void Dispose()
+    {
+        _view.HedgeRequested -= HandleHedgeRequested;
+        _model.SelectedChanged -= HandleSelectedChanged;
+    }
+}
+
+// Views/BasketView.cs (ViewLayer -- uGUI MonoBehaviour, first contact for User)
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+public sealed class BasketView : MonoBehaviour, IBasketView
+{
+    [SerializeField] private Button _hedgeButton;
+    [SerializeField] private TMP_Text _label;
+
+    public event Action HedgeRequested;
+
+    private void OnEnable()
+    {
+        if (_hedgeButton != null)
+            _hedgeButton.onClick.AddListener(HandleHedgeClicked);
     }
 
-    @Override
-    public void setLoading(boolean loading) { spinner.setVisible(loading); } // 6
+    private void OnDisable()
+    {
+        if (_hedgeButton != null)
+            _hedgeButton.onClick.RemoveListener(HandleHedgeClicked);
+    }
 
-    @Override
-    public void showBaskets(List<String> names) {               // 6. update list
-        listBox.clear();
-        for (String name : names) {
-            listBox.addItem(name);
-        }
+    private void HandleHedgeClicked() => HedgeRequested?.Invoke(); // 1 -> 2
+
+    public void ShowSelected(string title)                         // 6 -> 7
+    {
+        if (_label != null) _label.SetText(title);
     }
 }
 ```
 
-Passive View makes Presenter logic completely testable without UI widgets, yet
-its imperative command style introduces linear boilerplate. Every loading
-spinner, validation flag, or disabled button demands another interface method
-on `BasketView` and explicit imperative calls inside `BasketPresenter`, while
-1-to-1 View-Presenter coupling limits reusing one Presenter across multiple
-screens.
+Passive View keeps Presenter logic completely testable without UI widgets or a
+live game loop, yet its imperative command style introduces linear boilerplate.
+Every loading spinner, validation flag, or disabled button demands another
+interface method on `IBasketView` and explicit imperative calls inside
+`BasketPresenter`, while 1-to-1 View-Presenter coupling limits reusing one
+Presenter across multiple views.
 
 > [!NOTE]
-> Martin Fowler divided MVP into Passive View (shown above) and Supervising
-> Controller, where the View retains simple data binding while the Presenter
-> handles complex interactions. GWT recommended MVP as optional best practice
-> without mandating a required View base class, and GWT's earlier Part I style
-> exposed widget handler interfaces (`HasClickHandlers`) so Views held no
-> Presenter reference at all.
+> In 2026, standalone MVP is retired for greenfield mainstream web and mobile
+> applications (older MVP frameworks such as Google Web Toolkit and Android MVP
+> survive strictly in legacy maintenance). MVP stays practically active in
+> imperative UI runtimes lacking native data binding, including Unity uGUI (for
+> Animation Clips, Timeline, in-scene authoring, and `MonoBehaviour` workflows)
+> and legacy WinForms or industrial tools. Martin Fowler split MVP into Passive
+> View (shown above) and Supervising Controller, and keeping `BasketPresenter`
+> in plain C# rather than inheriting `MonoBehaviour` (as in Unity's simpler
+> demo pattern) enables headless EditMode unit testing.
 
 ### MVVM -- WPF (.NET)
 
@@ -522,91 +543,128 @@ ViewModels, however, edits in one control can mutate state that cascades into
 other bound controls, creating re-entrant update loops whose mutation owner is
 hard to trace.
 
+**JavaFX** shares WPF's system-level observable property binding core
+(`javafx.base` `Property<T>` with one-way `bind` and two-way
+`bindBidirectional`), yet differs in how Views wire to ViewModels.
+
+- Unlike WPF XAML, JavaFX **FXML** does not support declarative two-way markup
+  binding (`FXMLLoader` defines `#{...}` constants yet throws
+  `UnsupportedOperationException`), lacks a tree-inherited `DataContext`, and
+  provides no built-in `ICommand` abstraction.
+- Idiomatic JavaFX MVVM treats the `.fxml` layout and its `fx:controller`
+  together as a thin View code-behind, injects the ViewModel via
+  `FXMLLoader.setControllerFactory(...)`, binds properties inside a no-arg
+  `@FXML private void initialize()` method (which supersedes the legacy
+  `Initializable` interface), and forwards `@FXML` events to the ViewModel.
+- Because JavaFX `bind` and `bindBidirectional` register weak listeners
+  internally, unreferenced intermediate fluent expressions can be
+  garbage-collected silently unless retained in fields.
+
 > [!NOTE]
 > MVVM specialized Martin Fowler's Presentation Model (from VisualWorks
 > Smalltalk's Application Model) rather than descending directly from MVP, and
-> it does not require two-way binding everywhere. WPF defaults most dependency
-> properties to `OneWay` while editable controls such as `TextBox.Text` default
-> to `TwoWay` with `UpdateSourceTrigger=LostFocus`. `CommunityToolkit.Mvvm` is
-> Microsoft's active successor to the archived MVVM Light Toolkit.
+> `CommunityToolkit.Mvvm` is Microsoft's active successor to the archived MVVM
+> Light Toolkit. In 2026, **WPF** remains actively maintained on `.NET 10` LTS
+> and `.NET 11` as a standard choice for Windows-only enterprise desktop tools
+> (while WinUI 3 targets Windows-11 Store apps and Avalonia UI or .NET MAUI
+> target cross-platform .NET), and **OpenJFX** (`25` LTS through `27`) remains
+> actively maintained for specialized JVM enterprise and scientific clients. In
+> **Unity 6.3 through 6.5**, **UI Toolkit** brings bounded runtime MVVM
+> (`VisualElement.dataSource`, `[CreateProperty]` on concrete classes, and
+> default `TwoWay` bindings) to World Space 3D, VR, URP UI Shader Graph, and
+> multi-resolution HUDs, mitigating default per-frame polling through opt-in
+> `INotifyBindablePropertyChanged` and `IDataSourceViewHashProvider`.
 
 ## Component UI and Unidirectional State Management
 
-Once web and mobile toolkits decomposed screens into nested UI trees instead of
-monolithic templates, two orthogonal engineering problems separated clearly. UI
-architecture governs how visual blocks compose into a hierarchy, whereas state
-management architecture governs how shared data propagates across isolated
-branches without bidirectional mutation cascades.
+Once modern frontend frameworks decomposed screens into nested UI trees instead
+of monolithic templates, two orthogonal engineering problems separated clearly.
+UI architecture governs how visual blocks compose into a hierarchy, whereas
+state management architecture governs how shared data propagates across
+isolated branches without bidirectional mutation cascades.
 
-### Component-Based Architecture and Prop Drilling
+### Component-Based Architecture and Prop Drilling -- Angular
 
 CBA replaces horizontal screen layers with vertical **Components**, which form
 ***isolated UI blocks*** encapsulating markup, styles, and local state inside a
-nested tree. Under declarative rendering, each UI subtree behaves as a pure
-projection of its inputs and state (`UI = f(state)`), so updating state
-reconciles the display automatically without manual widget commands.
+nested tree. In modern Angular (v19 through v22, where standalone components
+default to `true`, zoneless change detection defaults in v21, and `OnPush`
+defaults in v22), each subtree acts as a declarative projection of its inputs
+and Signals (`UI = f(state)`), eliminating manual widget commands.
 
 - **Component Tree**, which organizes a screen into ***nested visual blocks***,
-  preserves local ownership across reusable UI pieces.
-  - **Branch Components** (such as `BasketList` in the main trading pane and
-    `HeaderBadge` in the top navigation bar) accept inputs downward from a
-    parent and emit events upward without holding direct references to sibling
-    components.
-  - **Declarative Renderer** diffs and updates the rendered tree automatically
-    when inputs or local state change, replacing imperative Presenter commands.
-- **Cross-Branch State Sharing** addresses **prop drilling**, which forces
+  enforces strict parent-child boundaries without direct sibling references.
+  - **Branch Components** (`BasketList` in the main trading pane and
+    `HeaderBadge` in the top navigation bar) receive read-only `input()` or
+    `input.required()` signals downward and emit non-bubbling `output()` events
+    one hop upward.
+  - **Declarative Template Engine** renders `@for` control flow and Signal
+    reads automatically, refreshing only views whose accessed signals changed
+    under `OnPush` and zoneless execution.
+- **Cross-Branch State Sharing** faces **prop drilling**, which forces
   ***intermediate parameter forwarding*** whenever distant siblings need shared
   state such as `selectedId`.
-  - **Local Mitigations** keep state close to consumers, as React mitigates
-    shallow chains with component composition (`children`) and deeper shared
-    trees with Context before introducing external stores.
-  - **Screen-Level State Holders** remain standard across ecosystems despite
-    declarative rendering, including Android `ViewModel` with `StateFlow` in
-    Jetpack Compose, injectable Services with Signals in Angular, and
-    `@Observable` models in SwiftUI.
+  - **Lifting State Up** moves `selectedId` into a lowest common ancestor
+    (`TradePage`), forcing every intermediate wrapper along the `BasketList`
+    branch to re-emit non-bubbling `output()` events upward and every wrapper
+    along the `HeaderBadge` branch to relay `[selectedId]` inputs downward even
+    when those containers never consume the value.
+  - **Scoped State Holders** resolve prop drilling before adopting a global
+    store, using Angular **DI** (**D**ependency **I**njection) Services with
+    Signals (`@Injectable({ providedIn: 'root' })` or Angular v22 `@Service()`)
+    for shared reactive state.
 
-Lifting `selectedId` to a root ancestor couples every intermediate container
-along the tree path to props it never consumes, so changing the shape of
-`selectedId` forces cascading edits across unrelated relay components.
+Lifting shared state through unrelated relay containers couples every wrapper
+along the path to the shape of `selectedId`, turning minor model edits into
+tree-wide refactoring.
 
-### Flux and Redux (Unidirectional Data Flow) -- Redux Toolkit (React)
+> [!NOTE]
+> Declarative component rendering does not remove screen-level state holders in
+> other ecosystems either. React mitigates shallow chains with component
+> composition (`children`) and deeper shared trees with Context, Jetpack
+> Compose hoists screen state into Android `ViewModel` with `StateFlow`, and
+> SwiftUI tracks shared state through `@Observable` models.
+
+### Unidirectional Data Flow (Flux and Redux Pattern) -- NgRx Store (Angular)
 
 Flux and Redux resolve both cascading two-way mutations and prop drilling by
 extracting shared client state into a centralized **Store**, which manages
-***immutable state snapshots*** updated strictly along a one-way cycle. The
-rendered Component remains the first point of contact for user clicks, yet no
-component mutates shared state directly or references sibling branches.
+***immutable state snapshots*** updated strictly along a one-way cycle. In
+Angular, **`@ngrx/store`** implements this Redux-inspired architecture natively
+over Angular DI and Signals. The rendered component remains the first point of
+contact for user clicks, yet no component mutates shared state directly or
+references sibling branches.
 
 - `StoreLayer`, which owns ***centralized immutable state***, coordinates every
-  state transition and subscriber notification outside the UI tree.
+  state transition and subscriber update outside the component tree (registered
+  via `provideStore()` and `provideState(positionBasketFeature)`).
   - `Store` accepts dispatched **Actions**, which describe ***user intent
-    events*** (`{ type: 'basket/selectBasket', payload: 'HEDGE' }`), calls the
-    reducer with the previous state and action, saves the next snapshot, and
-    notifies subscribed components.
+    events*** (`createAction('[Basket List] Select Basket', props<{ id: string }>())`),
+    runs the reducer with `(prevState, action)`, saves the next snapshot, and
+    exposes signal selectors through `store.selectSignal(...)`.
   - `Pure Reducer` computes ***immutable state transitions*** synchronously
-    from `(prevState, action)` without side effects, using Immer structural
-    sharing inside **RTK** (**R**edux **T**ool**k**it) `createSlice`.
-  - `Immutable State` stores the current read-only snapshot inspected by
-    subscribers after each dispatch.
+    inside `createReducer` and `on(...)` via object spread (with development
+    runtime checks throwing on accidental in-place mutation).
+  - `Immutable State` stores the current read-only feature slice
+    (`PositionBasketState`) and exposes memoized **Selectors** generated by
+    `createFeature`, caching inputs and results with strict `===` equality
+    ahead of Angular's `computed()` `Object.is` signal check.
 - `ComponentTree`, which renders ***isolated UI views***, keeps sibling
-  branches decoupled by communicating exclusively with `StoreLayer`.
-  - `BasketList.tsx` acts as the first point of contact for clicks, dispatching
-    `selectBasket('HEDGE')` through a pre-typed `useAppDispatch` hook.
-  - `HeaderBadge.tsx` reads state through a **Selector** passed to
-    `useAppSelector` (optionally memoized with `createSelector` for derived
-    objects or expensive computations), which compares the previous and next
-    selected values with strict equality (`===`) and re-renders only when the
-    selected value changes rather than whenever an unrelated slice field
-    updates.
+  branches decoupled by interacting exclusively with `StoreLayer`.
+  - `BasketList` acts as the first point of contact for user clicks, calling
+    `this.store.dispatch(selectBasket({ id: 'HEDGE' }))`.
+  - `HeaderBadge` reads `this.store.selectSignal(selectSelectedId)`, refreshing
+    only when the selected value changes under `OnPush` and zoneless Angular
+    with no `AsyncPipe` and no manual subscription cleanup.
 
-In the diagram below, the plain `1-7` one-way loop enters at `BasketList.tsx`,
-dispatches `selectBasket('HEDGE')` to `Store`, executes `Pure Reducer` to build
-a new `Immutable State` snapshot, and notifies `HeaderBadge.tsx` through
-`useSelector` without any link between sibling components.
+In the diagram below, the plain `1-7` one-way loop enters at `BasketList`,
+dispatches `selectBasket({ id })` to `Store`, computes a brand-new
+`Immutable State` snapshot inside `Pure Reducer`, evaluates memoized selectors,
+and updates `HeaderBadge` through `selectSignal` without any sibling link.
 
 ```mermaid
 flowchart TB
-    subgraph reduxApp["react-redux-app"]
+    subgraph ngrxApp["angular-ngrx-store-app"]
         subgraph storeLayer["StoreLayer"]
             reducer[Pure Reducer]
             state[(Immutable State)]
@@ -614,20 +672,20 @@ flowchart TB
         end
 
         subgraph compTree["ComponentTree"]
-            listComp[BasketList.tsx]
-            badgeComp[HeaderBadge.tsx]
+            listComp[BasketList]
+            badgeComp[HeaderBadge]
         end
     end
 
     user([User])
 
     reducer -->|"4. return new state"| state
-    state -.->|"5. save snapshot"| store
-    store -.->|"6. notify useSelector (===)"| badgeComp
+    state -.->|"5. memoized selector (===)"| store
+    store -.->|"6. notify selectSignal (Object.is)"| badgeComp
     badgeComp -.->|"7. render UI"| user
 
     user -->|"1. click Select Hedge"| listComp
-    listComp -->|"2. dispatch(selectBasket('HEDGE'))"| store
+    listComp -->|"2. dispatch(selectBasket)"| store
     store -->|"3. reducer(prevState, action)"| reducer
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
@@ -638,117 +696,142 @@ flowchart TB
     class store,reducer component;
     class listComp,badgeComp klass;
     class state database;
-    style reduxApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style ngrxApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style storeLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style compTree fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
-The single block below implements the `1-7` Redux Toolkit flow using pre-typed
-`useAppDispatch` and `useAppSelector` hooks across `basketSlice.ts`,
-`store.ts`, `BasketList.tsx`, and `HeaderBadge.tsx`. Because `HeaderBadge`
-selects `s.basket.selectedId` directly, incrementing `count` without changing
-`selectedId` produces an identical string reference (`===`) and skips
-re-rendering `HeaderBadge`.
+The single block below implements the `1-7` NgRx Store cycle across
+`position-basket.state.ts`, `basket-list.ts`, and `header-badge.ts` using
+required non-optional state fields (`createFeature` rejects optional keys at
+compile time). Passing the generated `selectSelectedId` `MemoizedSelector` into
+`store.selectSignal` preserves slice-level `===` memoization so changes to
+unrelated slices or fields skip unnecessary refreshes.
 
-```tsx
-// src/store/basketSlice.ts (StoreLayer -- Pure Reducer + Immutable State)
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+```ts
+// src/app/trade/position-basket.state.ts (StoreLayer -- Action, Reducer, Feature)
+import {
+  createAction,
+  createFeature,
+  createReducer,
+  on,
+  props,
+  provideState,
+  provideStore,
+} from '@ngrx/store';
 
-const basketSlice = createSlice({
-  name: 'basket',
-  initialState: { selectedId: 'CORE', count: 1 },
-  reducers: {
-    selectBasket(state, action: PayloadAction<string>) { // 3 -> 4. new state
-      state.selectedId = action.payload;
-      state.count += 1;
-    },
-  },
-});
-export const { selectBasket } = basketSlice.actions;
-export default basketSlice.reducer;
-
-// src/store/store.ts (StoreLayer -- Store + Pre-Typed React-Redux Hooks)
-import { configureStore } from '@reduxjs/toolkit';
-import { useDispatch, useSelector } from 'react-redux';
-import basketReducer from './basketSlice';
-
-export const store = configureStore({ reducer: { basket: basketReducer } });
-export type RootState = ReturnType<typeof store.getState>;
-export type AppDispatch = typeof store.dispatch;
-export const useAppDispatch = useDispatch.withTypes<AppDispatch>();
-export const useAppSelector = useSelector.withTypes<RootState>();
-
-// src/ui/BasketList.tsx (ComponentTree -- first contact, dispatches Action)
-import { selectBasket } from '../store/basketSlice';
-import { useAppDispatch } from '../store/store';
-
-export function BasketList() {
-  const dispatch = useAppDispatch();
-  return (
-    <button
-      type="button"
-      onClick={() => dispatch(selectBasket('HEDGE'))} // 1 -> 2. dispatch Action
-    >
-      Select Hedge
-    </button>
-  );
+export interface PositionBasketState {
+  selectedId: string;
+  count: number;
 }
 
-// src/ui/HeaderBadge.tsx (ComponentTree -- subscribes via strict equality)
-import { useAppSelector } from '../store/store';
+const initialState: PositionBasketState = { selectedId: 'CORE', count: 1 };
 
-export function HeaderBadge() {
-  const selected = useAppSelector((s) => s.basket.selectedId); // 6. === check
-  return <span>Active {selected}</span>;                       // 7. render UI
+export const selectBasket = createAction(
+  '[Basket List] Select Basket',
+  props<{ id: string }>()
+);
+
+export const positionBasketFeature = createFeature({
+  name: 'positionBasket',
+  reducer: createReducer(
+    initialState,
+    on(selectBasket, (state, { id }) => ({                      // 3 -> 4. state
+      ...state,
+      selectedId: id,
+      count: state.count + 1,
+    }))
+  ),
+});
+
+export const { selectSelectedId, selectCount } = positionBasketFeature;
+
+// Registered in app.config.ts (or lazy route providers)
+export const basketStoreProviders = [
+  provideStore(),
+  provideState(positionBasketFeature),
+];
+
+// src/app/trade/basket-list.ts (ComponentTree -- first contact, dispatches Action)
+import { Component, inject } from '@angular/core';
+import { Store } from '@ngrx/store';
+
+@Component({
+  selector: 'app-basket-list',
+  template: `
+    <button type="button" (click)="select('HEDGE')">Select Hedge</button>
+  `,
+})
+export class BasketList {
+  private readonly store = inject(Store);
+
+  protected select(id: string): void {
+    this.store.dispatch(selectBasket({ id }));                  // 1 -> 2. Action
+  }
+}
+
+// src/app/trade/header-badge.ts (ComponentTree -- subscribes via selectSignal)
+@Component({
+  selector: 'app-header-badge',
+  template: `<span>Active {{ selectedId() }}</span>`,           // 7. render UI
+})
+export class HeaderBadge {
+  private readonly store = inject(Store);
+  protected readonly selectedId = this.store.selectSignal(selectSelectedId); // 5-6
 }
 ```
 
-Routing every mutation through explicit actions and pure reducers makes state
-transitions deterministic and replayable at the expense of extra action,
-dispatcher, and reducer ceremony. When an application needs shared client state
-without centralized event logs, Zustand preserves lightweight immutable
-action-driven updates in React, while Pinia removes Vuex's strict mutation
-layer in Vue through lightweight reactive actions and direct state patching.
+Routing every mutation through explicit actions, features, and pure reducers
+makes state transitions deterministic and replayable at the expense of notable
+ceremony. For screens that do not require global action streams or audit logs,
+lighter signal-based stores retain unidirectional predictability with far less
+boilerplate.
 
 > [!NOTE]
 > Facebook's archived Flux architecture coordinated multiple mutable stores
 > through a singleton `Dispatcher`, whereas Redux combined Flux with The Elm
-> Architecture into one immutable store. **MVI** (**M**odel-**V**iew-**I**ntent),
-> pioneered in Cycle.js ahead of Redux, applies the same UDF cycle via reactive
-> streams and remains active on Android through Mavericks, Orbit MVI, and
-> native Jetpack Compose with `StateFlow`.
+> Architecture into one immutable store (and Cycle.js pioneered **MVI**,
+> **M**odel-**V**iew-**I**ntent, via reactive streams). In 2026 greenfield
+> practice, classic `@ngrx/store` with `@ngrx/effects` remains actively
+> maintained for Angular v22 yet is reserved for strict global **CQRS**
+> (**C**ommand **Q**uery **R**esponsibility **S**egregation), cross-feature
+> action streams, audit trails, or Redux DevTools time-travel. Across peer web
+> stacks, lightweight Zustand leads greenfield React client UI state while
+> Redux Toolkit stays standard in large enterprise React apps (with server
+> cache moving to TanStack Query or RTK Query), and Pinia is the official Vue 3
+> store superseding deprecated Vuex.
 
-### Hybrid Framework Composition -- Angular with Signals and NgRx
+### Scoped Hybrid Composition -- Angular with Signals and NgRx SignalStore
 
 Assuming CBA, MVVM role separation, and UDF stores as distinct abstractions
-clarifies how modern frameworks combine them by scope. In Angular, the HTML
-template is the first point of contact for user clicks, default bindings run
-strictly one way (`[prop]` down and `(event)` up), and two-way `[()]` bindings
+clarifies how modern Angular composes them strictly by scope. The HTML template
+remains the first point of contact for user clicks, default bindings run one
+way (`[prop]` down and `(event)` up), and two-way `[()]` bindings
 (`[(ngModel)]` on form controls or `model()` inputs between components) remain
 explicit opt-ins.
 
 - **Local Component Scope**, which pairs ***local component state*** with its
   template inside one visual block, keeps screen-local state self-contained
   without global store indirection.
-  - **Component Class** holds local Signals and event handlers without global
-    reducer boilerplate.
+  - **Component Class** holds local `signal()` and `computed()` state plus
+    event handlers without reducer ceremony.
   - **HTML Template** projects Signal reads declaratively and delegates clicks
     upward to class methods.
 - **Shared DI Scope**, which distributes ***reactive service state*** across
-  sibling branches without prop drilling, relies on Angular's **DI**
-  (**D**ependency **I**njection) graph.
-  - **Injectable Services and Signals** expose shared reactive state and
-    refresh only components whose templates read a changed signal under
-    `OnPush` (the default starting in Angular v22) or zoneless change
-    detection.
-- **Structured Store Scope**, which adds ***immutable state contracts*** at
-  enterprise scale, layers **NgRx** directly onto Angular's DI container.
-  - **`SignalStore` (`@ngrx/signals`)** manages local, feature, or global
-    (`{ providedIn: 'root' }`) state via immutable `patchState` updates and
-    fine-grained Signals.
-  - **`@ngrx/store` and `@ngrx/effects`** provide Redux-inspired actions,
-    reducers, selectors, and RxJS side-effect streams for app-wide event
-    pipelines.
+  sibling branches without prop drilling, serves as the zero-dependency 2026
+  baseline for simple-to-moderate Angular apps.
+  - **Injectable Services and Signals** registered via
+    `@Injectable({ providedIn: 'root' })` (or Angular v22 `@Service()`) refresh
+    only views reading a changed signal under zoneless and `OnPush` defaults.
+- **Structured Store Scope**, which adds ***immutable state contracts*** for
+  complex features, layers **NgRx** directly onto Angular's DI container.
+  - **`SignalStore` (`@ngrx/signals`)** is the primary modern NgRx choice for
+    2026 greenfield features, managing local, feature, or global
+    (`{ providedIn: 'root' }`) state via protected immutable `patchState`
+    updates, lazily generated `DeepSignal` slices, optional `rxMethod` RxJS
+    interop, and the Flux-inspired `@ngrx/signals/events` plugin.
+  - **`@ngrx/store` and `@ngrx/effects`** remain available on the same DI graph
+    when strict app-wide action logs and time-travel debugging are *required*.
 
 The single block below defines a global `BasketStore` using `@ngrx/signals` and
 injects it into `BasketList` via `inject()`. Clicking the button updates
@@ -790,159 +873,6 @@ export class BasketList {
 > and Signals without using MVVM or ViewModel labels. By community convention,
 > one component is logically equivalent to an implicit ViewModel plus a View,
 > and `@ngrx/store` is inspired by Redux rather than a literal clone.
-
-## Domain-Specific Runtime Compositions
-
-Outside browser **SPA** (**S**ingle-**P**age **A**pplication) frameworks,
-specialized runtimes adapt MVP, MVVM, component trees, and signals to enforce
-real-time frame budgets or server-hosted UI execution.
-
-### Real-Time Game UI -- Unity (C#)
-
-Game interfaces execute inside a fixed millisecond frame loop shared with
-physics and rendering, where uncontrolled per-frame binding checks can trigger
-garbage-collection pressure and frame-rate drops. Unity applies event-driven
-MVP or bounded MVVM according to which of its two UI systems renders the
-screen.
-
-- **uGUI Event-Driven MVP**, which targets ***world-space UI overlays***
-  (including virtual reality) lacking built-in data binding, restricts widget
-  updates strictly to frames where state actually changes with zero per-frame
-  polling.
-  - **View Widgets (`Button` and `TMP_Text`)** act as the first point of
-    contact through `Button.onClick` (`UnityEvent`) and expose imperative
-    display properties such as `label.text`.
-  - **Presenter (`MonoBehaviour`)** registers and unregisters named callbacks
-    symmetrically in `OnEnable` and `OnDisable` so re-enabling a GameObject
-    never leaks anonymous closures or fires duplicate click listeners.
-  - **Domain Model (`BasketModel`)** stores `SelectedBasket` state and fires a
-    C# `event Action<string>` push notification only when the value changes.
-- **Unity 6 UI Toolkit Bounded MVVM**, which supplies ***native runtime
-  binding*** via `[CreateProperty]` (`Unity.Properties`) and
-  `VisualElement.dataSource`, mitigates default per-frame polling on volatile
-  game state through two opt-in interfaces.
-  - `IDataSourceViewHashProvider` exposes `GetViewHashCode()` so the binding
-    system checks one version hash per source per update cycle and skips
-    unchanged bindings.
-  - `INotifyBindablePropertyChanged` pushes per-property `propertyChanged`
-    events, and combining both interfaces holds notifications in a batch until
-    the view hash increments.
-
-The single block below implements uGUI event-driven MVP across `BasketModel`
-and `BasketPresenter`. Storing `SelectedBasket` with a value-change guard
-prevents redundant text writes, while initializing `_model` and detaching the
-named `OnHedgeClicked` listener in `OnDisable` prevents null-reference crashes
-and listener leaks.
-
-```csharp
-// Scripts/BasketModel.cs (Domain State + Push Event)
-using System;
-
-public class BasketModel
-{
-    public string SelectedBasket { get; private set; } = "CORE";
-    public event Action<string> BasketChanged;
-
-    public void Select(string name)
-    {
-        if (SelectedBasket == name) return;
-        SelectedBasket = name;
-        BasketChanged?.Invoke(name);
-    }
-}
-
-// Scripts/BasketPresenter.cs (uGUI Event-Driven MVP -- zero frame polling)
-using TMPro;
-using UnityEngine;
-using UnityEngine.UI;
-
-public class BasketPresenter : MonoBehaviour
-{
-    [SerializeField] private Button hedgeButton;
-    [SerializeField] private TMP_Text label;
-    private readonly BasketModel _model = new();
-
-    private void OnEnable()
-    {
-        hedgeButton.onClick.AddListener(OnHedgeClicked);
-        _model.BasketChanged += OnBasketChanged;
-        label.text = _model.SelectedBasket;
-    }
-
-    private void OnDisable()
-    {
-        hedgeButton.onClick.RemoveListener(OnHedgeClicked);
-        _model.BasketChanged -= OnBasketChanged;
-    }
-
-    private void OnHedgeClicked() => _model.Select("HEDGE");
-    private void OnBasketChanged(string name) => label.text = name;
-}
-```
-
-### Server-Driven Thin Client -- Vaadin Flow (Java)
-
-Enterprise Java teams can eliminate browser JavaScript state and REST
-serialization by hosting the entire UI component tree inside the JVM server.
-**Vaadin Flow** implements a **server-driven thin client**, which operates as a
-***browser rendering proxy*** backed by standard Web Components.
-
-- **Browser Thin Client**, which acts as the ***first user contact*** for
-  browser clicks and typing, delegates application logic completely to the
-  server.
-  - **Web Component DOM** captures browser events and serializes them as JSON
-    over HTTP POST to the server session.
-  - **DOM Diff Receiver** applies component diffs returned in the JSON HTTP
-    response (or pushed asynchronously over WebSocket or Server-Sent Events
-    when `@Push` is enabled) to update the browser **DOM** (**D**ocument
-    **O**bject **M**odel).
-- **Server-Side JVM UI Tree**, which manages ***stateful Java components***
-  inside `VaadinSession` (one `UI` tree per browser tab), coordinates
-  validation and backend invocation entirely in Java.
-  - **`@Route` Views and Layouts** compose reusable Java components such as
-    `VerticalLayout`, `TextField`, and `Button`, reserving local Presenters
-    only for complex views that resist further component decomposition.
-  - **Buffered `Binder<T>` and Reactive Signals** validate form fields before
-    calling backend Application Services directly as in-process Java methods,
-    keeping database access strictly behind services. JavaBean forms use
-    getter/setter bindings with `writeBeanIfValid`, whereas immutable Java
-    `record` types use property-name bindings for all record components with
-    `writeRecord`.
-
-The single block below separates a mutable `BasketForm` JavaBean from the
-immutable domain `PositionBasket` record so `new Binder<>()` binds explicit
-method references without reflection overhead, validates required input, and
-invokes `BasketService` in-process on save.
-
-```java
-// src/main/java/trade/BasketForm.java (Mutable Form Bean for Buffered Binder)
-public class BasketForm {
-    private String name;
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-}
-
-// src/main/java/trade/BasketView.java (Server-Side JVM Component Tree)
-@Route("baskets")
-public class BasketView extends VerticalLayout {
-    private final TextField nameField = new TextField("Basket");
-    private final Binder<BasketForm> binder = new Binder<>();
-
-    public BasketView(BasketService service) {
-        binder.forField(nameField)
-            .asRequired("Basket name is required")
-            .bind(BasketForm::getName, BasketForm::setName);
-
-        Button save = new Button("Save", event -> {
-            BasketForm form = new BasketForm();
-            if (binder.writeBeanIfValid(form)) {
-                service.saveName(form.getName()); // direct in-process call
-            }
-        });
-        add(nameField, save);
-    }
-}
-```
 
 ## Application-Wide System Architectures
 
@@ -1117,128 +1047,49 @@ public class BasketPresenter implements SelectBasketOutputBoundary {
 > [!NOTE]
 > Clean Architecture's `ViewModel` is a passive formatted DTO of strings and
 > flags produced by a Presenter, not logically equivalent to the stateful,
-> observable ViewModel of WPF or Android MVVM. Robert C. Martin's 2012 blog
+> observable ViewModel of WPF or JavaFX MVVM. Robert C. Martin's 2012 blog
 > places abstract MVC Views inside Interface Adapters, whereas *Clean
 > Architecture* (2017, Chapters 22-23) separates concrete UI rendering into an
-> outer Humble Object at the Frameworks and Drivers boundary.
+> outer Humble Object at the Frameworks and Drivers boundary. In 2026
+> enterprise Java backends (such as Spring Boot modular monoliths), pragmatic
+> Clean and Hexagonal (Ports and Adapters) architectures remain widely adopted
+> wherever domain rules require isolation from web and persistence frameworks,
+> while teams avoid mandatory multi-layer DTO conversion on simple CRUD
+> endpoints.
 
-### VIPER and RIBs -- Swift
+## Engineering Mechanics and 2026 Domain Status
 
-Composing Clean Architecture with Passive View MVP on iOS produced **VIPER**
-(**V**iew, **I**nteractor, **P**resenter, **E**ntity, **R**outing) to prevent
-Apple MVC's "Massive View Controller" bottleneck, where `UIViewController`
-accumulated domain logic, display formatting, and screen navigation.
+The table below compares the five major presentation and state paradigms across
+first user contact, reference topology, display sync mechanism, and realistic
+2026 greenfield adoption. Each design trades a specific bottleneck for its
+guarantees, progressing from full-page HTTP round-trips (Server MVC) and
+imperative interface boilerplate (Passive MVP) to cascading two-way mutations
+(MVVM) and action or reducer ceremony (Classic UDF).
 
-- **VIPER Screen Module**, which divides each screen into ***five
-  protocol-separated roles*** to preserve unit testability and prevent **ARC**
-  (**A**utomatic **R**eference **C**ounting) retain cycles.
-  - `View` (`UIViewController` conforming to a passive `AnyObject` protocol)
-    acts as the first point of contact for user taps and forwards raw events to
-    `Presenter`.
-  - `Interactor` and `Entity` own one UI-independent use case, manipulating
-    `Entity` records through a data manager and returning plain response
-    structures without leaking Entities or performing UI string formatting.
-  - `Presenter` holds a `weak` reference to `View`, depends on `Interactor` and
-    `Routing` exclusively via protocols, formats plain response data into
-    display strings without importing UIKit, and commands `View`.
-  - `Routing` (`Router` or Wireframe) executes concrete screen transitions such
-    as presenting an order sheet so neither `View` nor `Presenter` instantiates
-    destination view controllers.
-- **RIBs** (**R**outer, **I**nteractor, **B**uilder), which inverts VIPER's
-  screen-driven structure into a ***business-driven tree***, cleanly models
-  viewless workflows such as authentication or session orchestration.
-  - `Interactor` and `Router` form the runtime hierarchy, where business-logic
-    `Interactor` nodes decide state transitions and humble `Router` nodes
-    attach or detach child RIBs.
-  - `Component` and `Builder` wire module dependencies, where `Component` owns
-    and scopes DI dependencies and `Builder` acts as the DI-aware factory
-    instantiating classes and child builders.
-  - Optional `View` and `Presenter` leaves attach only when needed (`View` for
-    visual RIBs only, and `Presenter` remains optional even on visual RIBs when
-    the view controller conforms directly to `Presentable`).
-
-The single block below shows protocol-decoupled VIPER in Swift.
-`BasketInteractor` returns an unformatted `BasketResponse` behind
-`BasketInteractorProtocol`, allowing `BasketPresenter` to be unit-tested with a
-mock Interactor while keeping UI title formatting strictly inside `Presenter`
-and holding `view` as `weak` to prevent retain cycles.
-
-```swift
-// BasketContracts.swift (Passive View, Interactor, and Router Protocols)
-struct BasketResponse {
-    let code: String
-}
-
-protocol BasketViewProtocol: AnyObject {
-    func display(title: String)
-}
-
-protocol BasketInteractorProtocol {
-    func loadBasket(id: String) -> BasketResponse
-}
-
-protocol BasketRouterProtocol: AnyObject {
-    func openOrderSheet(for basketId: String)
-}
-
-// BasketInteractor.swift (Use Case Returning Plain Data -- no UIKit import)
-final class BasketInteractor: BasketInteractorProtocol {
-    func loadBasket(id: String) -> BasketResponse {
-        return BasketResponse(code: id)
-    }
-}
-
-// BasketPresenter.swift (Formats Display State and Coordinates Navigation)
-final class BasketPresenter {
-    weak var view: BasketViewProtocol?
-    private let interactor: BasketInteractorProtocol
-    private let router: BasketRouterProtocol
-
-    init(interactor: BasketInteractorProtocol, router: BasketRouterProtocol) {
-        self.interactor = interactor
-        self.router = router
-    }
-
-    func didTapBasket(id: String) {
-        let response = interactor.loadBasket(id: id)
-        view?.display(title: "Basket \(response.code)")
-        router.openOrderSheet(for: id)
-    }
-}
-```
-
-## Engineering Mechanics Comparison
-
-The table below compares the four core presentation and state paradigms across
-first user contact, reference topology, display sync mechanism, and primary
-bottleneck. Server MVC trades client interactivity for stateless simplicity
-(whereas client MVC suffers widget coupling), and Flux places a `Dispatcher`
-before multiple Stores while Redux with React-Redux `useSelector` compares
-immutable snapshots via strict `===`.
-
-| Pattern | First User Contact | Reference Topology | Sync Mechanism | Primary Bottleneck |
+| Pattern | First Contact | Reference Topology | Sync Mechanism | 2026 Greenfield Status |
 | --- | --- | --- | --- | --- |
-| Server MVC | Controller | Controller -> Model, View | Server HTML render | Full-page HTTP latency |
-| Passive MVP | View widget | View <-> Presenter (contract) -> Model | Imperative contract | Interface boilerplate |
-| MVVM | View control | View -> ViewModel -> Model | Declarative binding engine | Cascading 2-way updates |
-| Flux / Redux | Component View | ViewA -> Action -> Store <- ViewB | Events / Redux `===` | Action / reducer ceremony |
+| Server MVC | Controller | Controller -> Model, View | Server HTML render | Active on web backends (Spring MVC) |
+| Passive MVP | View widget | View <-> Presenter -> Model | Imperative contract | Imperative UIs (Unity uGUI) |
+| MVVM | View control | View -> ViewModel -> Model | Declarative binding | Desktop and Unity UI Toolkit |
+| Classic UDF | Component | ViewA -> Action -> Store <- ViewB | Memoized `===` | Enterprise state (NgRx / Redux) |
+| Signal Store | Component | ViewA -> DI Store <- ViewB | Fine-grained signals | Primary greenfield web default |
 
 > [!NOTE]
-> Architectural roles, reference boundaries, and APIs were verified on
-> 2026-12-06 against official sources
+> Architectural roles, reference boundaries, APIs, and 2026 adoption statuses
+> were verified on 2026-12-06 against official sources
 > ([Martin Fowler GUI Architectures](https://martinfowler.com/eaaDev/uiArchs.html),
 > [Spring Web MVC](https://docs.spring.io/spring-framework/reference/web/webmvc.html),
 > [Thymeleaf + Spring](https://www.thymeleaf.org/doc/tutorials/3.1/thymeleafspring.html),
-> [GWT MVP](https://www.gwtproject.org/articles/mvp-architecture-2.html),
+> [Unity 6.5 UI Comparison](https://docs.unity3d.com/6000.5/Documentation/Manual/UI-system-compare.html),
+> [Unity 6.5 UI Toolkit Binding](https://docs.unity3d.com/6000.5/Documentation/Manual/UIE-runtime-binding.html),
 > [WPF Data Binding](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/data/),
 > [MVVM Toolkit](https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/),
-> [React Context](https://react.dev/learn/passing-data-deeply-with-context),
-> [Redux Toolkit](https://redux-toolkit.js.org/tutorials/quick-start),
+> [OpenJFX FXML](https://openjfx.io/javadoc/26/javafx.fxml/javafx/fxml/doc-files/introduction_to_fxml.html),
+> [OpenJFX Property](https://openjfx.io/javadoc/25/javafx.base/javafx/beans/property/Property.html),
 > [Angular Components](https://angular.dev/guide/components),
+> [NgRx Store](https://ngrx.io/guide/store),
 > [NgRx SignalStore](https://ngrx.io/guide/signals/signal-store),
-> [Unity 6 UI Toolkit](https://docs.unity3d.com/6000.0/Documentation/Manual/UIE-runtime-binding.html),
-> [Vaadin Flow](https://vaadin.com/docs/latest/flow/what-is-flow),
-> [Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html),
-> [objc.io VIPER](https://www.objc.io/issues/13-architecture/viper/),
-> [Uber RIBs iOS](https://github.com/uber/ribs-ios),
-> [Uber RIBs Wiki](https://github.com/uber/RIBs/wiki)).
+> [Redux Toolkit](https://redux.js.org/introduction/why-rtk-is-redux-today),
+> [Zustand](https://zustand.docs.pmndrs.rs/),
+> [Pinia](https://pinia.vuejs.org/introduction.html),
+> [Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)).
