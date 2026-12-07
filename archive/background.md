@@ -34,12 +34,13 @@ flowchart TB
         webMvc["Server Web MVC<br/>(Java Spring MVC)"]
         mvp["MVP<br/>(Passive View / Unity uGUI)"]
         presModel["Presentation Model"]
-        mvvm["MVVM<br/>(WPF / JavaFX / UI Toolkit)"]
+        mvvm["MVVM<br/>(WPF / .NET)"]
     end
 
-    subgraph udfFamily["Unidirectional State Shift"]
+    subgraph stateFamily["Modern State Architectures"]
         flux["Flux"]
-        redux["Redux / NgRx Store<br/>(Angular)"]
+        redux["Redux Toolkit<br/>(React)"]
+        signals["Fine-Grained Signals<br/>(Angular)"]
     end
 
     mvc -->|"server front controller"| webMvc
@@ -51,9 +52,9 @@ flowchart TB
     classDef klass fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     class mvc,webMvc,mvp,presModel,mvvm klass;
-    class flux,redux component;
+    class flux,redux,signals component;
     style mvFamily fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
-    style udfFamily fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style stateFamily fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
 ```
 
 ### MVC -- Java Spring MVC (Spring Boot + Thymeleaf)
@@ -543,128 +544,155 @@ ViewModels, however, edits in one control can mutate state that cascades into
 other bound controls, creating re-entrant update loops whose mutation owner is
 hard to trace.
 
-**JavaFX** shares WPF's system-level observable property binding core
-(`javafx.base` `Property<T>` with one-way `bind` and two-way
-`bindBidirectional`), yet differs in how Views wire to ViewModels.
-
-- Unlike WPF XAML, JavaFX **FXML** does not support declarative two-way markup
-  binding (`FXMLLoader` defines `#{...}` constants yet throws
-  `UnsupportedOperationException`), lacks a tree-inherited `DataContext`, and
-  provides no built-in `ICommand` abstraction.
-- Idiomatic JavaFX MVVM treats the `.fxml` layout and its `fx:controller`
-  together as a thin View code-behind, injects the ViewModel via
-  `FXMLLoader.setControllerFactory(...)`, binds properties inside a no-arg
-  `@FXML private void initialize()` method (which supersedes the legacy
-  `Initializable` interface), and forwards `@FXML` events to the ViewModel.
-- Because JavaFX `bind` and `bindBidirectional` register weak listeners
-  internally, unreferenced intermediate fluent expressions can be
-  garbage-collected silently unless retained in fields.
-
 > [!NOTE]
 > MVVM specialized Martin Fowler's Presentation Model (from VisualWorks
 > Smalltalk's Application Model) rather than descending directly from MVP, and
 > `CommunityToolkit.Mvvm` is Microsoft's active successor to the archived MVVM
 > Light Toolkit. In 2026, **WPF** remains actively maintained on `.NET 10` LTS
-> and `.NET 11` as a standard choice for Windows-only enterprise desktop tools
-> (while WinUI 3 targets Windows-11 Store apps and Avalonia UI or .NET MAUI
-> target cross-platform .NET), and **OpenJFX** (`25` LTS through `27`) remains
-> actively maintained for specialized JVM enterprise and scientific clients. In
-> **Unity 6.3 through 6.5**, **UI Toolkit** brings bounded runtime MVVM
+> and `.NET 11` for Windows-only enterprise desktop software (while WinUI 3
+> targets Windows-11 Store apps and Avalonia UI or .NET MAUI target
+> cross-platform .NET). Other stacks are also capable of observable-binding
+> MVVM with structural variations. **JavaFX** (`OpenJFX 25` LTS through `27`)
+> shares WPF's observable property core (`javafx.base` `Property<T>` with
+> `bind` and `bindBidirectional`), yet **FXML** lacks declarative two-way
+> markup binding (`#{...}` throws `UnsupportedOperationException`), inherited
+> `DataContext`, and `ICommand`, so JavaFX MVVM treats `.fxml` plus
+> `fx:controller` as a thin code-behind View wired via
+> `FXMLLoader.setControllerFactory` and no-arg `@FXML private void initialize()`
+> (retaining fluent intermediates because JavaFX bindings use weak listeners).
+> **Unity 6.3 through 6.5 UI Toolkit** also supports bounded runtime MVVM
 > (`VisualElement.dataSource`, `[CreateProperty]` on concrete classes, and
-> default `TwoWay` bindings) to World Space 3D, VR, URP UI Shader Graph, and
-> multi-resolution HUDs, mitigating default per-frame polling through opt-in
-> `INotifyBindablePropertyChanged` and `IDataSourceViewHashProvider`.
+> default `TwoWay` bindings) for World Space 3D, VR, URP UI Shader Graph, and
+> multi-resolution HUDs, stopping default per-frame polling via opt-in
+> `INotifyBindablePropertyChanged` and `IDataSourceViewHashProvider`. Android
+> Jetpack `ViewModel` and Vue also implement MVVM-style presentation models.
 
-## Component UI and Unidirectional State Management
+## Component UI and Reactive State Management
 
 Once modern frontend frameworks decomposed screens into nested UI trees instead
-of monolithic templates, two orthogonal engineering problems separated clearly.
-UI architecture governs how visual blocks compose into a hierarchy, whereas
-state management architecture governs how shared data propagates across
-isolated branches without bidirectional mutation cascades.
+of monolithic templates, UI layout composition separated cleanly from state
+propagation. The three pure patterns below address screen hierarchy,
+centralized unidirectional snapshots, and fine-grained reactive dependency
+graphs one abstraction at a time.
 
-### Component-Based Architecture and Prop Drilling -- Angular
+### Component-Based Architecture (CBA) -- React (TypeScript)
 
 CBA replaces horizontal screen layers with vertical **Components**, which form
 ***isolated UI blocks*** encapsulating markup, styles, and local state inside a
-nested tree. In modern Angular (v19 through v22, where standalone components
-default to `true`, zoneless change detection defaults in v21, and `OnPush`
-defaults in v22), each subtree acts as a declarative projection of its inputs
-and Signals (`UI = f(state)`), eliminating manual widget commands.
+nested tree. Popularized by **React**, declarative rendering models each UI
+subtree as a pure function of its inputs and state (`UI = f(state)`), so state
+updates reconcile the rendered tree automatically without imperative widget
+commands.
 
 - **Component Tree**, which organizes a screen into ***nested visual blocks***,
-  enforces strict parent-child boundaries without direct sibling references.
-  - **Branch Components** (`BasketList` in the main trading pane and
-    `HeaderBadge` in the top navigation bar) receive read-only `input()` or
-    `input.required()` signals downward and emit non-bubbling `output()` events
-    one hop upward.
-  - **Declarative Template Engine** renders `@for` control flow and Signal
-    reads automatically, refreshing only views whose accessed signals changed
-    under `OnPush` and zoneless execution.
-- **Cross-Branch State Sharing** faces **prop drilling**, which forces
-  ***intermediate parameter forwarding*** whenever distant siblings need shared
-  state such as `selectedId`.
+  preserves local ownership across reusable UI units without direct sibling
+  references.
+  - **Branch Components** (`BasketList` inside `MainPane` and `HeaderBadge`
+    inside `TopBar`) accept read-only props downward from a parent and invoke
+    callback props upward on user interaction.
+  - **Declarative Renderer** re-evaluates affected component functions when
+    state updates and reconciles DOM changes automatically.
+- **Prop Drilling Bottleneck**, which forces ***intermediate parameter
+  forwarding*** across unrelated ancestors whenever distant sibling branches
+  must share state such as `selectedId`.
   - **Lifting State Up** moves `selectedId` into a lowest common ancestor
-    (`TradePage`), forcing every intermediate wrapper along the `BasketList`
-    branch to re-emit non-bubbling `output()` events upward and every wrapper
-    along the `HeaderBadge` branch to relay `[selectedId]` inputs downward even
-    when those containers never consume the value.
-  - **Scoped State Holders** resolve prop drilling before adopting a global
-    store, using Angular **DI** (**D**ependency **I**njection) Services with
-    Signals (`@Injectable({ providedIn: 'root' })` or Angular v22 `@Service()`)
-    for shared reactive state.
+    (`TradePage`) so both `BasketList` and `HeaderBadge` stay synchronized.
+  - **Relay Coupling** forces intermediate wrappers (`MainPane` and `TopBar`)
+    to accept and forward `selectedId` or `onSelect` props they never consume,
+    so changing the state shape forces edits across every container along the
+    path.
 
-Lifting shared state through unrelated relay containers couples every wrapper
-along the path to the shape of `selectedId`, turning minor model edits into
-tree-wide refactoring.
+The single block below demonstrates CBA and prop drilling in React TypeScript.
+Clicking the button inside `BasketList` invokes `onSelect` upward through
+`MainPane` into `TradePage`, which updates `selectedId` and passes the new
+value back down through `TopBar` into `HeaderBadge`.
+
+```tsx
+// src/ui/TradePage.tsx (Pure CBA -- Lifting State Up + Prop Drilling)
+import { useState } from 'react';
+
+function BasketList({ onSelect }: { onSelect: (id: string) => void }) {
+  return (
+    <button type="button" onClick={() => onSelect('HEDGE')}>
+      Select Hedge
+    </button>
+  );
+}
+
+function MainPane({ onSelect }: { onSelect: (id: string) => void }) {
+  return <BasketList onSelect={onSelect} />;            // relay only
+}
+
+function HeaderBadge({ selectedId }: { selectedId: string }) {
+  return <span>Active {selectedId}</span>;
+}
+
+function TopBar({ selectedId }: { selectedId: string }) {
+  return <HeaderBadge selectedId={selectedId} />;       // relay only
+}
+
+export function TradePage() {
+  const [selectedId, setSelectedId] = useState('CORE'); // lifted state
+  return (
+    <section>
+      <TopBar selectedId={selectedId} />
+      <MainPane onSelect={setSelectedId} />
+    </section>
+  );
+}
+```
+
+Component isolation excels at local UI reuse, yet deep multi-pane screens turn
+prop drilling into fragile boilerplate whenever shared trading state crosses
+unrelated branches.
 
 > [!NOTE]
-> Declarative component rendering does not remove screen-level state holders in
-> other ecosystems either. React mitigates shallow chains with component
-> composition (`children`) and deeper shared trees with Context, Jetpack
-> Compose hoists screen state into Android `ViewModel` with `StateFlow`, and
-> SwiftUI tracks shared state through `@Observable` models.
+> Before adopting an external state store, React mitigates shallow prop chains
+> through component composition (`children`) and deeper shared trees through
+> Context. Other major frameworks also implement CBA as their core UI
+> foundation, including **Angular** (standalone components with `input()` and
+> `output()`), **Vue** (Single-File Components), **Jetpack Compose**
+> (composables paired with Android `ViewModel` and `StateFlow`), and
+> **SwiftUI** (`@Observable` models).
 
-### Unidirectional Data Flow (Flux and Redux Pattern) -- NgRx Store (Angular)
+### Unidirectional Data Flow (Flux and Redux) -- Redux Toolkit (React)
 
 Flux and Redux resolve both cascading two-way mutations and prop drilling by
 extracting shared client state into a centralized **Store**, which manages
-***immutable state snapshots*** updated strictly along a one-way cycle. In
-Angular, **`@ngrx/store`** implements this Redux-inspired architecture natively
-over Angular DI and Signals. The rendered component remains the first point of
-contact for user clicks, yet no component mutates shared state directly or
-references sibling branches.
+***immutable state snapshots*** updated strictly along a one-way cycle. The
+rendered component remains the first point of contact for user clicks, yet no
+component mutates shared state directly or references sibling branches.
 
 - `StoreLayer`, which owns ***centralized immutable state***, coordinates every
-  state transition and subscriber update outside the component tree (registered
-  via `provideStore()` and `provideState(positionBasketFeature)`).
+  state transition and subscriber notification outside the component tree.
   - `Store` accepts dispatched **Actions**, which describe ***user intent
-    events*** (`createAction('[Basket List] Select Basket', props<{ id: string }>())`),
-    runs the reducer with `(prevState, action)`, saves the next snapshot, and
-    exposes signal selectors through `store.selectSignal(...)`.
+    events*** (`{ type: 'basket/selectBasket', payload: 'HEDGE' }`), runs the
+    reducer with `(prevState, action)`, saves the next snapshot, and notifies
+    subscribed components.
   - `Pure Reducer` computes ***immutable state transitions*** synchronously
-    inside `createReducer` and `on(...)` via object spread (with development
-    runtime checks throwing on accidental in-place mutation).
-  - `Immutable State` stores the current read-only feature slice
-    (`PositionBasketState`) and exposes memoized **Selectors** generated by
-    `createFeature`, caching inputs and results with strict `===` equality
-    ahead of Angular's `computed()` `Object.is` signal check.
+    from `(prevState, action)` without side effects, using Immer structural
+    sharing inside **RTK** (**R**edux **T**ool**k**it) `createSlice`.
+  - `Immutable State` stores the current read-only snapshot queried by
+    subscribers after each dispatch.
 - `ComponentTree`, which renders ***isolated UI views***, keeps sibling
   branches decoupled by interacting exclusively with `StoreLayer`.
-  - `BasketList` acts as the first point of contact for user clicks, calling
-    `this.store.dispatch(selectBasket({ id: 'HEDGE' }))`.
-  - `HeaderBadge` reads `this.store.selectSignal(selectSelectedId)`, refreshing
-    only when the selected value changes under `OnPush` and zoneless Angular
-    with no `AsyncPipe` and no manual subscription cleanup.
+  - `BasketList.tsx` acts as the first point of contact for user clicks,
+    dispatching `selectBasket('HEDGE')` through a pre-typed `useAppDispatch`
+    hook.
+  - `HeaderBadge.tsx` reads state through a **Selector** passed to
+    `useAppSelector` (optionally memoized with `createSelector` for derived
+    objects or expensive computations), which compares previous and next
+    returned values using strict equality (`===`) and re-renders only when the
+    selected value changes.
 
-In the diagram below, the plain `1-7` one-way loop enters at `BasketList`,
-dispatches `selectBasket({ id })` to `Store`, computes a brand-new
-`Immutable State` snapshot inside `Pure Reducer`, evaluates memoized selectors,
-and updates `HeaderBadge` through `selectSignal` without any sibling link.
+In the diagram below, the plain `1-7` one-way loop enters at `BasketList.tsx`,
+dispatches `selectBasket('HEDGE')` to `Store`, executes `Pure Reducer` to
+produce a new `Immutable State` snapshot, and notifies `HeaderBadge.tsx` via
+`useSelector` without any sibling reference.
 
 ```mermaid
 flowchart TB
-    subgraph ngrxApp["angular-ngrx-store-app"]
+    subgraph reduxApp["react-redux-app"]
         subgraph storeLayer["StoreLayer"]
             reducer[Pure Reducer]
             state[(Immutable State)]
@@ -672,20 +700,20 @@ flowchart TB
         end
 
         subgraph compTree["ComponentTree"]
-            listComp[BasketList]
-            badgeComp[HeaderBadge]
+            listComp[BasketList.tsx]
+            badgeComp[HeaderBadge.tsx]
         end
     end
 
     user([User])
 
     reducer -->|"4. return new state"| state
-    state -.->|"5. memoized selector (===)"| store
-    store -.->|"6. notify selectSignal (Object.is)"| badgeComp
+    state -.->|"5. save snapshot"| store
+    store -.->|"6. notify useSelector (===)"| badgeComp
     badgeComp -.->|"7. render UI"| user
 
     user -->|"1. click Select Hedge"| listComp
-    listComp -->|"2. dispatch(selectBasket)"| store
+    listComp -->|"2. dispatch(selectBasket('HEDGE'))"| store
     store -->|"3. reducer(prevState, action)"| reducer
 
     classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
@@ -696,183 +724,213 @@ flowchart TB
     class store,reducer component;
     class listComp,badgeComp klass;
     class state database;
-    style ngrxApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style reduxApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
     style storeLayer fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
     style compTree fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
 ```
 
-The single block below implements the `1-7` NgRx Store cycle across
-`position-basket.state.ts`, `basket-list.ts`, and `header-badge.ts` using
-required non-optional state fields (`createFeature` rejects optional keys at
-compile time). Passing the generated `selectSelectedId` `MemoizedSelector` into
-`store.selectSignal` preserves slice-level `===` memoization so changes to
-unrelated slices or fields skip unnecessary refreshes.
+The single block below implements the `1-7` Redux Toolkit cycle using pre-typed
+`useAppDispatch` and `useAppSelector` hooks across `basketSlice.ts`,
+`store.ts`, `BasketList.tsx`, and `HeaderBadge.tsx`. Because `HeaderBadge`
+selects `s.basket.selectedId` directly, incrementing `count` without changing
+`selectedId` yields an identical string reference (`===`) and skips
+re-rendering `HeaderBadge`.
 
-```ts
-// src/app/trade/position-basket.state.ts (StoreLayer -- Action, Reducer, Feature)
-import {
-  createAction,
-  createFeature,
-  createReducer,
-  on,
-  props,
-  provideState,
-  provideStore,
-} from '@ngrx/store';
+```tsx
+// src/store/basketSlice.ts (StoreLayer -- Pure Reducer + Immutable State)
+import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
-export interface PositionBasketState {
-  selectedId: string;
-  count: number;
-}
-
-const initialState: PositionBasketState = { selectedId: 'CORE', count: 1 };
-
-export const selectBasket = createAction(
-  '[Basket List] Select Basket',
-  props<{ id: string }>()
-);
-
-export const positionBasketFeature = createFeature({
-  name: 'positionBasket',
-  reducer: createReducer(
-    initialState,
-    on(selectBasket, (state, { id }) => ({                      // 3 -> 4. state
-      ...state,
-      selectedId: id,
-      count: state.count + 1,
-    }))
-  ),
+const basketSlice = createSlice({
+  name: 'basket',
+  initialState: { selectedId: 'CORE', count: 1 },
+  reducers: {
+    selectBasket(state, action: PayloadAction<string>) { // 3 -> 4. new state
+      state.selectedId = action.payload;
+      state.count += 1;
+    },
+  },
 });
+export const { selectBasket } = basketSlice.actions;
+export default basketSlice.reducer;
 
-export const { selectSelectedId, selectCount } = positionBasketFeature;
+// src/store/store.ts (StoreLayer -- Store + Pre-Typed React-Redux Hooks)
+import { configureStore } from '@reduxjs/toolkit';
+import { useDispatch, useSelector } from 'react-redux';
+import basketReducer from './basketSlice';
 
-// Registered in app.config.ts (or lazy route providers)
-export const basketStoreProviders = [
-  provideStore(),
-  provideState(positionBasketFeature),
-];
+export const store = configureStore({ reducer: { basket: basketReducer } });
+export type RootState = ReturnType<typeof store.getState>;
+export type AppDispatch = typeof store.dispatch;
+export const useAppDispatch = useDispatch.withTypes<AppDispatch>();
+export const useAppSelector = useSelector.withTypes<RootState>();
 
-// src/app/trade/basket-list.ts (ComponentTree -- first contact, dispatches Action)
-import { Component, inject } from '@angular/core';
-import { Store } from '@ngrx/store';
+// src/ui/BasketList.tsx (ComponentTree -- first contact, dispatches Action)
+import { selectBasket } from '../store/basketSlice';
+import { useAppDispatch } from '../store/store';
 
-@Component({
-  selector: 'app-basket-list',
-  template: `
-    <button type="button" (click)="select('HEDGE')">Select Hedge</button>
-  `,
-})
-export class BasketList {
-  private readonly store = inject(Store);
-
-  protected select(id: string): void {
-    this.store.dispatch(selectBasket({ id }));                  // 1 -> 2. Action
-  }
+export function BasketList() {
+  const dispatch = useAppDispatch();
+  return (
+    <button
+      type="button"
+      onClick={() => dispatch(selectBasket('HEDGE'))} // 1 -> 2. dispatch Action
+    >
+      Select Hedge
+    </button>
+  );
 }
 
-// src/app/trade/header-badge.ts (ComponentTree -- subscribes via selectSignal)
-@Component({
-  selector: 'app-header-badge',
-  template: `<span>Active {{ selectedId() }}</span>`,           // 7. render UI
-})
-export class HeaderBadge {
-  private readonly store = inject(Store);
-  protected readonly selectedId = this.store.selectSignal(selectSelectedId); // 5-6
+// src/ui/HeaderBadge.tsx (ComponentTree -- subscribes via strict equality)
+import { useAppSelector } from '../store/store';
+
+export function HeaderBadge() {
+  const selected = useAppSelector((s) => s.basket.selectedId); // 6. === check
+  return <span>Active {selected}</span>;                       // 7. render UI
 }
 ```
 
-Routing every mutation through explicit actions, features, and pure reducers
+Routing every mutation through explicit actions, slices, and pure reducers
 makes state transitions deterministic and replayable at the expense of notable
-ceremony. For screens that do not require global action streams or audit logs,
-lighter signal-based stores retain unidirectional predictability with far less
-boilerplate.
+ceremony and coarse selector re-evaluation on every dispatch.
 
 > [!NOTE]
 > Facebook's archived Flux architecture coordinated multiple mutable stores
 > through a singleton `Dispatcher`, whereas Redux combined Flux with The Elm
 > Architecture into one immutable store (and Cycle.js pioneered **MVI**,
-> **M**odel-**V**iew-**I**ntent, via reactive streams). In 2026 greenfield
-> practice, classic `@ngrx/store` with `@ngrx/effects` remains actively
-> maintained for Angular v22 yet is reserved for strict global **CQRS**
-> (**C**ommand **Q**uery **R**esponsibility **S**egregation), cross-feature
-> action streams, audit trails, or Redux DevTools time-travel. Across peer web
-> stacks, lightweight Zustand leads greenfield React client UI state while
-> Redux Toolkit stays standard in large enterprise React apps (with server
-> cache moving to TanStack Query or RTK Query), and Pinia is the official Vue 3
-> store superseding deprecated Vuex.
+> **M**odel-**V**iew-**I**ntent, via reactive streams). **Angular** is also
+> capable of this exact Redux pattern through **`@ngrx/store`** (`createAction`,
+> `createFeature`, `createReducer`, and `store.selectSignal`) paired with
+> `@ngrx/effects`. In 2026 greenfield practice, classic Redux Toolkit and
+> `@ngrx/store` are reserved for large enterprise apps requiring strict **CQRS**
+> (**C**ommand **Q**uery **R**esponsibility **S**egregation), global action
+> audit trails, or Redux DevTools time-travel, while server cache moves to
+> TanStack Query or RTK Query, lightweight **Zustand** leads greenfield React
+> client UI state, and **Pinia** serves as the official Vue 3 store superseding
+> deprecated Vuex.
 
-### Scoped Hybrid Composition -- Angular with Signals and NgRx SignalStore
+### Fine-Grained Signal Reactivity -- Angular Signals (TypeScript)
 
-Assuming CBA, MVVM role separation, and UDF stores as distinct abstractions
-clarifies how modern Angular composes them strictly by scope. The HTML template
-remains the first point of contact for user clicks, default bindings run one
-way (`[prop]` down and `(event)` up), and two-way `[()]` bindings
-(`[(ngModel)]` on form controls or `model()` inputs between components) remain
-explicit opt-ins.
+Fine-grained signal reactivity resolves both prop drilling and Redux action or
+reducer ceremony by replacing coarse store snapshots and subtree diffing with a
+**Signal Graph**, which forms a ***pull-based dependency network***. Each
+reactive node tracks exactly which derived computations and UI views read it,
+updating only subscribed consumers on state writes.
 
-- **Local Component Scope**, which pairs ***local component state*** with its
-  template inside one visual block, keeps screen-local state self-contained
-  without global store indirection.
-  - **Component Class** holds local `signal()` and `computed()` state plus
-    event handlers without reducer ceremony.
-  - **HTML Template** projects Signal reads declaratively and delegates clicks
-    upward to class methods.
-- **Shared DI Scope**, which distributes ***reactive service state*** across
-  sibling branches without prop drilling, serves as the zero-dependency 2026
-  baseline for simple-to-moderate Angular apps.
-  - **Injectable Services and Signals** registered via
-    `@Injectable({ providedIn: 'root' })` (or Angular v22 `@Service()`) refresh
-    only views reading a changed signal under zoneless and `OnPush` defaults.
-- **Structured Store Scope**, which adds ***immutable state contracts*** for
-  complex features, layers **NgRx** directly onto Angular's DI container.
-  - **`SignalStore` (`@ngrx/signals`)** is the primary modern NgRx choice for
-    2026 greenfield features, managing local, feature, or global
-    (`{ providedIn: 'root' }`) state via protected immutable `patchState`
-    updates, lazily generated `DeepSignal` slices, optional `rxMethod` RxJS
-    interop, and the Flux-inspired `@ngrx/signals/events` plugin.
-  - **`@ngrx/store` and `@ngrx/effects`** remain available on the same DI graph
-    when strict app-wide action logs and time-travel debugging are *required*.
+- `SignalGraph`, which tracks ***fine-grained reactive nodes*** shared across
+  unrelated branches via **DI** (**D**ependency **I**njection), eliminates both
+  intermediate prop relays and global action boilerplate.
+  - `WritableSignal` (`signal()`) holds mutable state privately behind a
+    read-only projection (`asReadonly()`) so only explicit state methods can
+    write to it.
+  - `ComputedSignal` (`computed()`) is lazily evaluated and memoized,
+    automatically tracking every signal read during execution. When an upstream
+    signal changes, dependents are marked stale without eager cascading work
+    and recompute only when pulled by an active consumer.
+- `ComponentTree`, which binds ***targeted reactive views***, stays decoupled
+  across siblings without virtual DOM tree diffing.
+  - `BasketList` acts as the first point of contact for user clicks, calling
+    `state.select('HEDGE')` on the injected `BasketState` service.
+  - `HeaderBadge` reads `state.badgeLabel()` directly inside its template,
+    subscribing that view to the signal graph so zoneless (default in Angular
+    v21+) and `OnPush` (default in Angular v22+) execution refreshes only
+    `HeaderBadge` when `Object.is` detects a new value.
 
-The single block below defines a global `BasketStore` using `@ngrx/signals` and
-injects it into `BasketList` via `inject()`. Clicking the button updates
-`selectedId` through an immutable `patchState` call, notifying only templates
-that read `store.selectedId()`.
+In the diagram below, the plain `1-6` one-way flow enters at `BasketList`,
+updates `selectedId` inside `BasketState`, marks `badgeLabel` stale lazily, and
+refreshes `HeaderBadge` directly on read without walking unrelated subtrees.
+
+```mermaid
+flowchart TB
+    subgraph ngSignalsApp["angular-signals-app"]
+        subgraph signalGraph["SignalGraph (DI)"]
+            svc[BasketState]
+            sig["selectedId (signal)"]
+            comp["badgeLabel (computed)"]
+        end
+
+        subgraph compTree["ComponentTree"]
+            listComp[BasketList]
+            badgeComp[HeaderBadge]
+        end
+    end
+
+    user([User])
+
+    svc -->|"3. set('HEDGE')"| sig
+    sig -.->|"4. mark stale (lazy)"| comp
+    comp -.->|"5. pull on read (Object.is)"| badgeComp
+    badgeComp -.->|"6. render UI"| user
+
+    user -->|"1. click Select Hedge"| listComp
+    listComp -->|"2. state.select('HEDGE')"| svc
+
+    classDef process   fill:#F0FDFA,stroke:#0D9488,stroke-width:1px,color:#111;
+    classDef component fill:#EFF6FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    classDef klass     fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    class user process;
+    class svc component;
+    class sig,comp,listComp,badgeComp klass;
+    style ngSignalsApp fill:#EFF6FF,stroke:#0D9488,stroke-width:1px,stroke-dasharray:5 5,color:#111;
+    style signalGraph fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+    style compTree fill:#EEF2FF,stroke:#4F46E5,stroke-width:1px,color:#111;
+```
+
+The single block below implements the `1-6` signal graph across `BasketState`,
+`BasketList`, and `HeaderBadge` using `@Injectable({ providedIn: 'root' })`
+(compatible across Angular v19 through v22, with `@Service()` available as a
+v22 shorthand). Keeping `selectedState` private with `.asReadonly()` preserves
+unidirectional write control without actions or reducers.
 
 ```ts
-// src/app/trade/basket.store.ts (DI SignalStore -- immutable patchState)
-import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
+// src/app/trade/basket-state.service.ts (SignalGraph -- DI Signal Service)
+import { Injectable, computed, signal } from '@angular/core';
 
-export const BasketStore = signalStore(
-  { providedIn: 'root' },
-  withState({ selectedId: 'CORE' }),
-  withMethods((store) => ({
-    select(id: string) {
-      patchState(store, { selectedId: id }); // immutable partial state update
-    },
-  }))
-);
+@Injectable({ providedIn: 'root' })
+export class BasketState {
+  private readonly selectedState = signal('CORE');
+  readonly selectedId = this.selectedState.asReadonly();
+  readonly badgeLabel = computed(() => `Active ${this.selectedId()}`); // 4. lazy
 
-// src/app/trade/basket-list.ts (Component -- template is first contact)
+  select(id: string): void {
+    this.selectedState.set(id);                                        // 3. write
+  }
+}
+
+// src/app/trade/basket-list.ts (ComponentTree -- first contact)
 import { Component, inject } from '@angular/core';
-import { BasketStore } from './basket.store';
 
 @Component({
   selector: 'app-basket-list',
   template: `
-    <p>Active {{ store.selectedId() }}</p>
-    <button type="button" (click)="store.select('HEDGE')">Select Hedge</button>
+    <button type="button" (click)="state.select('HEDGE')">Select Hedge</button>
   `,
 })
 export class BasketList {
-  protected readonly store = inject(BasketStore);
+  protected readonly state = inject(BasketState);                      // 1 -> 2
+}
+
+// src/app/trade/header-badge.ts (ComponentTree -- fine-grained consumer)
+@Component({
+  selector: 'app-header-badge',
+  template: `<span>{{ state.badgeLabel() }}</span>`,                   // 5 -> 6
+})
+export class HeaderBadge {
+  protected readonly state = inject(BasketState);
 }
 ```
 
+Fine-grained signal graphs eliminate action boilerplate and tree-wide diffing,
+yet direct method calls across many services omit a centralized action log, so
+auditing complex cross-feature workflows can become harder than in Redux.
+
 > [!NOTE]
-> Official Angular documentation defines applications as a tree of components
-> and Signals without using MVVM or ViewModel labels. By community convention,
-> one component is logically equivalent to an implicit ViewModel plus a View,
-> and `@ngrx/store` is inspired by Redux rather than a literal clone.
+> **SolidJS** pioneered compile-time fine-grained signals with zero virtual DOM
+> and single-run component setup functions. **Vue** (`ref` and `computed`),
+> **Svelte** (`$state` and `$derived`), **Preact Signals**, and Angular's
+> **`@ngrx/signals` `SignalStore`** (adding immutable `patchState` structure
+> and an optional `@ngrx/signals/events` plugin) implement the same reactive
+> signal-graph paradigm, which serves as the primary 2026 greenfield baseline
+> for modern web reactivity.
 
 ## Application-Wide System Architectures
 
@@ -1051,28 +1109,30 @@ public class BasketPresenter implements SelectBasketOutputBoundary {
 > places abstract MVC Views inside Interface Adapters, whereas *Clean
 > Architecture* (2017, Chapters 22-23) separates concrete UI rendering into an
 > outer Humble Object at the Frameworks and Drivers boundary. In 2026
-> enterprise Java backends (such as Spring Boot modular monoliths), pragmatic
-> Clean and Hexagonal (Ports and Adapters) architectures remain widely adopted
-> wherever domain rules require isolation from web and persistence frameworks,
-> while teams avoid mandatory multi-layer DTO conversion on simple CRUD
-> endpoints.
+> enterprise backends across Java (Spring Boot modular monoliths), C# (.NET),
+> Go, and TypeScript, pragmatic Clean and Hexagonal (Ports and Adapters)
+> architectures remain widely adopted wherever domain rules require isolation
+> from web and persistence frameworks, while teams avoid mandatory multi-layer
+> DTO conversion on simple CRUD endpoints.
 
 ## Engineering Mechanics and 2026 Domain Status
 
-The table below compares the five major presentation and state paradigms across
-first user contact, reference topology, display sync mechanism, and realistic
-2026 greenfield adoption. Each design trades a specific bottleneck for its
+The table below compares the six pure UI and state paradigms across first user
+contact, reference topology, display sync mechanism, and realistic 2026
+greenfield adoption. Each design trades a specific bottleneck for its
 guarantees, progressing from full-page HTTP round-trips (Server MVC) and
 imperative interface boilerplate (Passive MVP) to cascading two-way mutations
-(MVVM) and action or reducer ceremony (Classic UDF).
+(MVVM), prop drilling (CBA), action or reducer ceremony (Flux and Redux), and
+implicit graph auditability (Signals).
 
-| Pattern | First Contact | Reference Topology | Sync Mechanism | 2026 Greenfield Status |
-| --- | --- | --- | --- | --- |
-| Server MVC | Controller | Controller -> Model, View | Server HTML render | Active on web backends (Spring MVC) |
-| Passive MVP | View widget | View <-> Presenter -> Model | Imperative contract | Imperative UIs (Unity uGUI) |
-| MVVM | View control | View -> ViewModel -> Model | Declarative binding | Desktop and Unity UI Toolkit |
-| Classic UDF | Component | ViewA -> Action -> Store <- ViewB | Memoized `===` | Enterprise state (NgRx / Redux) |
-| Signal Store | Component | ViewA -> DI Store <- ViewB | Fine-grained signals | Primary greenfield web default |
+| Pattern      | First Contact | Reference Topology                | Sync Mechanism        | 2026 Greenfield Status              |
+| ------------ | ------------- | --------------------------------- | --------------------- | ----------------------------------- |
+| Server MVC   | Controller    | Controller -> Model, View         | Server HTML render    | Active on web backends (Spring MVC) |
+| Passive MVP  | View widget   | View <-> Presenter -> Model       | Imperative contract   | Imperative UIs (Unity uGUI)         |
+| MVVM         | View control  | View -> ViewModel -> Model        | Declarative binding   | Desktop and Unity UI Toolkit        |
+| CBA          | Component     | Parent -> Child props / callbacks | Declarative tree diff | Universal modern UI foundation      |
+| Flux / Redux | Component     | ViewA -> Action -> Store <- ViewB | Immutable + `===`     | Enterprise (RTK / NgRx Store)       |
+| Signals      | Component     | ViewA -> Signal Graph -> ViewB    | Lazy pull-based graph | Primary reactive web default        |
 
 > [!NOTE]
 > Architectural roles, reference boundaries, APIs, and 2026 adoption statuses
@@ -1086,10 +1146,11 @@ imperative interface boilerplate (Passive MVP) to cascading two-way mutations
 > [MVVM Toolkit](https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/),
 > [OpenJFX FXML](https://openjfx.io/javadoc/26/javafx.fxml/javafx/fxml/doc-files/introduction_to_fxml.html),
 > [OpenJFX Property](https://openjfx.io/javadoc/25/javafx.base/javafx/beans/property/Property.html),
-> [Angular Components](https://angular.dev/guide/components),
+> [React Context](https://react.dev/learn/passing-data-deeply-with-context),
+> [Redux Toolkit](https://redux-toolkit.js.org/tutorials/quick-start),
+> [Angular Signals](https://angular.dev/guide/signals),
 > [NgRx Store](https://ngrx.io/guide/store),
 > [NgRx SignalStore](https://ngrx.io/guide/signals/signal-store),
-> [Redux Toolkit](https://redux.js.org/introduction/why-rtk-is-redux-today),
 > [Zustand](https://zustand.docs.pmndrs.rs/),
 > [Pinia](https://pinia.vuejs.org/introduction.html),
 > [Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)).
